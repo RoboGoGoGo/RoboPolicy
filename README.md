@@ -10,6 +10,14 @@ environments and robot bodies. Native training, retained experience and independ
 evaluation provide the current foundation. Generalization and learned improvement
 procedures remain research objectives.
 
+## Check a policy update
+
+Keep the parent checkpoint, training data revision and observation contract.
+Run the parent and candidate with the same task, controller, reset seeds and
+step limit. Inspect newly failed trials, successful recoveries and missing
+outcomes separately. Evaluate the chosen version on reserved seeds and an
+earlier task to check retention. See [evaluation and export](#evaluate-and-open-in-robogogogo).
+
 ## Choose a training path
 
 | Path | Recipes and inputs | Evaluation and deployment |

@@ -233,3 +233,19 @@ def test_all_unknown_outcomes_keep_the_requested_trial_interval(release_source):
     assert metrics["known_outcome_success_rate"] is None
     assert metrics["wilson_95_interval"] == pytest.approx(wilson_interval(0, 2))
     assert metrics["known_outcome_wilson_95_interval"] is None
+
+
+def test_errored_trial_cannot_count_as_success(tmp_path):
+    evidence = tmp_path / "evidence.json"
+    write_json(
+        evidence,
+        dict(
+            schema="robopolicy-native-evaluation-v1",
+            checkpoint_sha256="a" * 64,
+            step_cap=10,
+            successes=1,
+            trials=[dict(seed=12, steps=1, success=True, error="timeout")],
+        ),
+    )
+    with pytest.raises(ValueError, match="Invalid physical outcomes"):
+        normalize_evidence(evidence, source_checkpoint_sha256="a" * 64)

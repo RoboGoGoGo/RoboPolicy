@@ -53,6 +53,7 @@ def normalize_evidence(path, *, source_checkpoint_sha256, environment_sha256=Non
             or type(row["steps"]) is not int
             or not (0 if row.get("status") == "error" else 1) <= row["steps"] <= cap
             or row.get("status") not in (None, "completed", "error")
+            or (row.get("error") is not None and row.get("status") != "error")
             or (
                 row.get("status") == "error"
                 and (row["success"] is not None or not isinstance(row.get("error"), str))

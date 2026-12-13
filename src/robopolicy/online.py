@@ -17,6 +17,7 @@ from .artifacts import read_json, relative_file, sha256, write_json
 
 
 def code_identity():
+    import robogogogo.workbench.car as car
     import robogogogo.workbench.gym_backend as gym_native
     import robogogogo.workbench.online_environment as boundary
     import robogogogo.workbench.physics as physical
@@ -28,6 +29,7 @@ def code_identity():
     import stable_baselines3.sac.sac as algorithm
 
     return {
+        "robogogogo.car": sha256(car.__file__),
         "robopolicy.online": sha256(__file__),
         "robogogogo.online_environment": sha256(boundary.__file__),
         "robogogogo.robosuite_backend": sha256(native.__file__),
@@ -41,10 +43,16 @@ def code_identity():
     }
 
 
-def check_runtime():
+def check_runtime(environment=None):
     from importlib.metadata import version
 
     for name, expected in RUNTIME.items():
+        if (
+            environment
+            and environment.get("backend") == "car"
+            and name not in {"torch", "stable-baselines3", "gymnasium", "numpy"}
+        ):
+            continue
         if version(name).split("+")[0] != expected:
             raise ValueError(f"Online SAC requires {name}=={expected}; use the online runtime")
 
@@ -151,7 +159,7 @@ def evaluate_model(model, request, definition, env_normalization=None):
         "status": "completed",
         "step_cap": definition["task_config"]["max_steps"],
         "requested_seeds": request["eval_seeds"],
-        "runtime_versions": RUNTIME,
+        "runtime_versions": definition["runtime_versions"],
         "successes": sum(r["success"] is True for r in rows),
         "trials": rows,
         "mean_return": float(np.mean([r["return"] for r in rows])),
@@ -370,7 +378,7 @@ def train(request, output, *, resume=None):
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
     validate_request(request)
-    check_runtime()
+    check_runtime(request["environment"])
     root = Path(output).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=False)
     write_json(root / "request.json", request)
@@ -639,7 +647,7 @@ def prepare(artifact, output):
         "training_seed": request["seed"],
         "training_steps": source["training_steps"],
         "language_conditioned": False,
-        "privileged_state": True,
+        "privileged_state": definition.get("uses_privileged_simulator_state", True),
         "request_sha256": source["request_sha256"],
         "checkpoint_receipt_sha256": sha256(folder / "checkpoint.json"),
         "environment_resume": "Resumed workers start new episodes; replay, optimizer, normalization and learner RNG are restored.",
@@ -655,6 +663,12 @@ def prepare(artifact, output):
     provenance["scope"] = (
         "Native online SAC learned from simulator interaction using privileged robot/object state. Native task success is measured independently; no real-robot, RGB or language-generalization claim."
     )
+    if definition["task_config"]["backend"] == "car":
+        provenance["scope"] = (
+            "SAC learned from interaction with a planar car simulation. "
+            "The actor observes red-marker bearing and distance measured from rendered RGB. "
+            "No contact dynamics, real-car performance or general object recognition is established."
+        )
     binding = {
         "status": "supported",
         "adapter": "sb3-online",

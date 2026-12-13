@@ -10,13 +10,13 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-dependencies = ["numpy>=1.26,<3", "pillow>=10,<14", "torch>=2.7,<2.16", "safetensors>=0.5,<1", "robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@54e5fa75316f2169ed3e5dea4cf624a28dbd239a#subdirectory=packages/robogogogo-sdk"]
+dependencies = ["numpy>=1.26,<3", "pillow>=10,<14", "torch>=2.7,<2.16", "safetensors>=0.5,<1", "robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@fdb4df18319c23e00d39438b8c8164bdf9292d25#subdirectory=packages/robogogogo-sdk"]
 
 [project.optional-dependencies]
 model-based = ["robopolicy[online]", "tensordict==0.8.3"]
-online = ["torch==2.13.0", "stable-baselines3==2.9.2", "gymnasium==1.4.0", "numpy==1.26.4", "robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@54e5fa75316f2169ed3e5dea4cf624a28dbd239a#subdirectory=packages/robogogogo-sdk"]
+online = ["torch==2.13.0", "stable-baselines3==2.9.2", "gymnasium==1.4.0", "numpy==1.26.4", "robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@fdb4df18319c23e00d39438b8c8164bdf9292d25#subdirectory=packages/robogogogo-sdk"]
 hub = ["huggingface-hub>=0.23.4,<3"]
-packages = ["robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@54e5fa75316f2169ed3e5dea4cf624a28dbd239a#subdirectory=packages/robogogogo-sdk"]
+packages = ["robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@fdb4df18319c23e00d39438b8c8164bdf9292d25#subdirectory=packages/robogogogo-sdk"]
 lerobot = ["torch>=2.7,<2.8", "lerobot[training,diffusion]==0.7.0", "torchvision==0.22.1", "torchcodec==0.5.0; sys_platform == 'linux' and platform_machine == 'x86_64'"]
 pi05 = ["lerobot[training,pi]==0.7.0", "torch==2.14.1", "torchvision==0.29.1", "torchcodec==0.17.0; sys_platform == 'linux' and platform_machine == 'x86_64'", "transformers==5.22.2", "protobuf>=6,<8", "setuptools>=84.1.0"]
 vla = ["robopolicy[lerobot]", "lerobot[smolvla]==0.7.0"]

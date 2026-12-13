@@ -163,7 +163,11 @@ def evaluate_model(model, request, definition, env_normalization=None):
         "successes": sum(r["success"] is True for r in rows),
         "trials": rows,
         "mean_return": float(np.mean([r["return"] for r in rows])),
-        "scope": "Native simulated task success and return, with privileged simulator state. No real-robot, vision or language-generalization claim.",
+        "scope": (
+            "Planar car simulation with RGB-derived target features. No physical-car result."
+            if definition["task_config"]["backend"] == "car"
+            else "Native simulated task success and return, with privileged simulator state. No real-robot, vision or language-generalization claim."
+        ),
     }
 
 

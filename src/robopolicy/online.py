@@ -30,6 +30,14 @@ def code_identity():
 
     return {
         "robogogogo.car": sha256(car.__file__),
+        **{
+            name: sha256(path)
+            for name, path in (
+                ("robogogogo.car_physics", Path(car.__file__).with_name("car_physics.py")),
+                ("robogogogo.car_model", Path(car.__file__).with_name("car_model.xml")),
+            )
+            if path.is_file()
+        },
         "robopolicy.online": sha256(__file__),
         "robogogogo.online_environment": sha256(boundary.__file__),
         "robogogogo.robosuite_backend": sha256(native.__file__),
@@ -50,7 +58,7 @@ def check_runtime(environment=None):
         if (
             environment
             and environment.get("backend") == "car"
-            and name not in {"torch", "stable-baselines3", "gymnasium", "numpy"}
+            and name not in {"torch", "stable-baselines3", "gymnasium", "numpy", "mujoco"}
         ):
             continue
         if version(name).split("+")[0] != expected:
@@ -164,7 +172,7 @@ def evaluate_model(model, request, definition, env_normalization=None):
         "trials": rows,
         "mean_return": float(np.mean([r["return"] for r in rows])),
         "scope": (
-            "Planar car simulation with RGB-derived target features. No physical-car result."
+            "Recorded car simulation backend with RGB-derived target features. No physical-car result."
             if definition["task_config"]["backend"] == "car"
             else "Native simulated task success and return, with privileged simulator state. No real-robot, vision or language-generalization claim."
         ),
@@ -668,10 +676,15 @@ def prepare(artifact, output):
         "Native online SAC learned from simulator interaction using privileged robot/object state. Native task success is measured independently; no real-robot, RGB or language-generalization claim."
     )
     if definition["task_config"]["backend"] == "car":
+        native_car = "camera-rover" in definition["environment_spec"]["backend_version"]
         provenance["scope"] = (
-            "SAC learned from interaction with a planar car simulation. "
-            "The actor observes red-marker bearing and distance measured from rendered RGB. "
-            "No contact dynamics, real-car performance or general object recognition is established."
+            (
+                "SAC learned from interaction with a native wheel-contact car simulation. "
+                if native_car
+                else "SAC learned from interaction with a planar car simulation. "
+            )
+            + "The actor observes red-marker bearing and distance measured from rendered RGB. "
+            "Physical-car performance and general object recognition are not established."
         )
     binding = {
         "status": "supported",
@@ -682,7 +695,7 @@ def prepare(artifact, output):
         else "0.22.0",
         "environment": "environment.json",
         "environment_sha256": environment_sha,
-        "runtime_versions": RUNTIME,
+        "runtime_versions": definition["runtime_versions"],
         "task": request["environment"]["task"],
         "robots": request["environment"]["robots"],
     }

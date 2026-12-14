@@ -40,6 +40,10 @@ def test_car_train_export_and_reject_changed_checkpoint(tmp_path):
     assert policy.value["checkpoint_sha256"] == result["checkpoint_sha256"]
     assert np.isfinite(policy.predict([1, 0.2, 1.5])).all()
     assert policy.config.kwargs["stop_distance_m"] == 0.45
+    assert "camera-rover" in policy.value["training_backend_version"]
+    assert "MuJoCo" in policy.value["training_task_metadata"]["simulation"]
+    sources = json.loads((root / "training-source.json").read_text())
+    assert sources["robogogogo.car_physics"] and sources["robogogogo.car_model"]
     with pytest.raises(ValueError, match="fresh"):
         export(root, output)
     value = json.loads(output.read_text())

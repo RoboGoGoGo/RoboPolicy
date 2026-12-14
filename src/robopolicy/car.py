@@ -40,7 +40,9 @@ def export(artifact, output):
             {"weight": weights[name + ".weight"].tolist(), "bias": weights[name + ".bias"].tolist()}
             for name in names
         ],
-        "scope": "Camera-derived target features; planar simulation qualified separately from physical hardware",
+        "training_backend_version": definition["environment_spec"]["backend_version"],
+        "training_task_metadata": definition["environment_spec"].get("task_metadata", {}),
+        "scope": "Camera-derived target features; the recorded simulation backend is qualified separately from physical hardware",
     }
     value["policy_sha256"] = fingerprint(value)
     portable = CarPolicy(value)
@@ -68,7 +70,7 @@ def main():
     sub = parser.add_subparsers(dest="operation", required=True)
     p = sub.add_parser("train")
     p.add_argument("--output", required=True)
-    p.add_argument("--steps", type=int, default=6000)
+    p.add_argument("--steps", type=int, default=12000)
     p.add_argument("--seed", type=int, default=11)
     p.add_argument("--stop-distance", type=float, default=0.45)
     p = sub.add_parser("export")

@@ -5,6 +5,12 @@ and measured evidence.** RoboPolicy owns learning, dataset provenance, training
 state and inference releases. [RoboGoGoGo](https://github.com/RoboGoGoGo/RoboGoGoGo)
 owns environment execution, recordings and fresh simulation evaluations.
 
+RoboPolicy is the model and learning layer behind robot applications. Its scope
+covers ML/AI methods for perception, prediction, planning and control, including
+supervised learning, imitation, reinforcement learning, world models and
+vision-language-action models. Choose and qualify the method for the application;
+the supported training/execution paths below record the current implemented scope.
+
 The research mission is robot RSI and general intelligence across tasks,
 environments and robot bodies. Native training, retained experience and independent
 evaluation provide the current foundation. Generalization and learned improvement
@@ -12,7 +18,10 @@ procedures remain research objectives.
 
 ## First complete path: a car approaches an object
 
-Open RoboGoGoGo's car page, choose the stopping distance and start training.
+Users open RoboGoGoGo's toy application, enter an instruction and watch the car
+move in simulation using a qualified starter policy. Training is available in
+the advanced controls for developing a replacement. Choose the stopping distance
+and start training there.
 RoboPolicy learns from simulated interaction using camera-derived target
 bearing and distance. Test the saved policy on a fresh start in RoboGoGoGo,
 then export the same actor for a calibrated physical-car interface. The initial

@@ -76,7 +76,6 @@ def main():
     p = sub.add_parser("export")
     p.add_argument("--artifact", required=True)
     p.add_argument("--output", required=True)
-    p.add_argument("--toy-output", help="Also export the lightweight voice/camera toy runtime")
     args = parser.parse_args()
     if args.operation == "export":
         result = export(args.artifact, args.output)
@@ -102,10 +101,6 @@ def main():
         )
         result = train(request, args.output)
         result["car_policy"] = export(args.output, Path(args.output) / "car-policy.json")
-    if args.operation == "export" and args.toy_output:
-        from robogogogo.workbench.toy_bundle import export as toy_bundle
-
-        result["toy_bundle"] = toy_bundle(args.output, args.toy_output)
     print(json.dumps(result, indent=2))
 
 

@@ -16,29 +16,6 @@ environments and robot bodies. Native training, retained experience and independ
 evaluation provide the current foundation. Generalization and learned improvement
 procedures remain research objectives.
 
-## First complete path: a car approaches an object
-
-Users open RoboGoGoGo's toy application, enter an instruction and watch the car
-move in simulation using a qualified starter policy. Training is available in
-the advanced controls for developing a replacement. Choose the stopping distance
-and start training there.
-RoboPolicy learns from simulated interaction using camera-derived target
-bearing and distance. Test the saved policy on a fresh start in RoboGoGoGo,
-then export the same actor for a calibrated physical-car interface. The initial
-simulation uses planar kinematics; physical operation is not yet verified.
-
-With matching checkouts and the car learning runtime:
-
-```sh
-python -m robopolicy.car train --output runs/car-first --steps 6000
-```
-
-This preserves baseline/final evaluations, replay and optimizer checkpoints,
-and exports `car-policy.json` after checking NumPy inference against the learner.
-It uses the existing SAC backend. More training can regress; inspect outcomes
-and keep earlier checkpoints.
-[Complete workflow](https://github.com/RoboGoGoGo/RoboGoGoGo/blob/main/docs/car-approach.md).
-
 ## Check a policy update
 
 Keep the parent checkpoint, training data revision and observation contract.

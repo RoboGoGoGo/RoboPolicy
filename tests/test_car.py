@@ -33,7 +33,7 @@ def test_car_train_export_and_reject_changed_checkpoint(tmp_path):
     )
     root = tmp_path / "learning"
     train(request, root)
-    output = tmp_path / "car-policy.json"
+    output = tmp_path / "export" / "car-policy.json"
     result = export(root, output)
     assert result["parity_probes"] == 100
     policy = CarPolicy.load(output)

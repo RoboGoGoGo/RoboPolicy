@@ -176,6 +176,7 @@ def evaluate(source, checkpoint, output, *, workers=1):
         cfg.get("scene_revision", 1),
         workers,
         pad_model=cfg.get("pad_compliance"),
+        substeps=cfg["substeps"],
     ):
         report["trials"].append(trial)
         atomic_json(output / "report.json", report)
@@ -201,6 +202,7 @@ def run(
     *,
     two_packages=False,
     compliant_pads=False,
+    physics_hz=500,
     replay_workers=1,
     workers=1,
 ):
@@ -222,6 +224,7 @@ def run(
         resume=resume,
         workers=workers,
         compliant_pads=compliant_pads,
+        physics_hz=physics_hz,
     )
     print(
         "Replaying controls and checking states, contacts, efforts and camera channels", flush=True
@@ -275,6 +278,7 @@ def main(argv=None):
     workflow.add_argument("--resume", action="store_true")
     workflow.add_argument("--two-packages", action="store_true")
     workflow.add_argument("--compliant-pads", action="store_true")
+    workflow.add_argument("--physics-hz", type=int, choices=(500, 1000, 2000), default=500)
     workflow.add_argument("--replay-workers", type=int, default=1)
     workflow.add_argument("--workers", type=int, default=1)
     for operation in ("train", "evaluate"):
@@ -303,6 +307,7 @@ def main(argv=None):
             args.resume,
             two_packages=args.two_packages,
             compliant_pads=args.compliant_pads,
+            physics_hz=args.physics_hz,
             replay_workers=args.replay_workers,
             workers=args.workers,
         )

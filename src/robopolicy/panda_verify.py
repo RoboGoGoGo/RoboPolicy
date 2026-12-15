@@ -140,6 +140,7 @@ def verify(path, *, workers=1, factor=2):
             cfg["scene_revision"],
             workers,
             pad_model=cfg.get("pad_compliance"),
+            substeps=cfg["substeps"],
         )
     )
     original = {

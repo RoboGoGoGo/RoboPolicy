@@ -100,8 +100,8 @@ python -m robopolicy panda verify runs/transfer --factor 2 --workers 4
 
 Verification checks the latest evaluation in the run summary. It rebuilds
 both policies' actions from fresh starts, compares each saved channel and
-recomputes every verdict. It then repeats the same commands with a 1 ms
-physics timestep (0.5 ms with `--factor 4`), keeping the 25 Hz command rate,
+recomputes every verdict. It then repeats the same commands at half the
+recorded timestep (one quarter with `--factor 4`), keeping the 25 Hz command rate,
 pad law and solver iterations fixed. Joint feedback runs at each physics
 step. Inspect `refinement-2x.json` or `refinement-4x.json` in the evaluation
 directory for verdict changes, package position and orientation differences,
@@ -109,6 +109,11 @@ and changes in finger loads averaged over each 40 ms control interval.
 The summary separates the RGB policy from the image-blind baseline.
 Replay mismatches raise an error. Changes at finer timesteps are reported
 as measurements. Stable verdicts alone do not establish accurate forces.
+
+Use `--physics-hz 500`, `1000` or `2000` on `run` to collect, replay and
+evaluate at a chosen physics rate. The default is 500 Hz. Start a fresh
+run directory when changing the rate. Keeping the seed, number of layouts,
+camera resolution and pad model fixed allows paired comparisons.
 
 Use different physical layouts for evaluation. Training on this dataset
 does not establish LIBERO task performance or physical robot transfer.

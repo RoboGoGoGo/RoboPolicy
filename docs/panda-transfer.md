@@ -66,6 +66,9 @@ The per-point spring and damper are 40,000 N/m and 20 N s/m. Evaluation
 and replay use the parameters saved by RoboScenario. The option must be
 the same when resuming. A change of contact model needs a fresh collection
 and a new checkpoint. Rigid pads remain the default.
+Alternatively, `--finite-pads` uses compliant pads with a 2 mm radius
+friction patch at each probe. Twist resistance shares the available friction
+with sliding. This radius is an uncalibrated simulation parameter.
 
 ## Artifacts and independent commands
 

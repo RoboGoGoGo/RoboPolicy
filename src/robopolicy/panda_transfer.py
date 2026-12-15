@@ -202,6 +202,7 @@ def run(
     *,
     two_packages=False,
     compliant_pads=False,
+    finite_pads=False,
     physics_hz=500,
     replay_workers=1,
     workers=1,
@@ -224,6 +225,7 @@ def run(
         resume=resume,
         workers=workers,
         compliant_pads=compliant_pads,
+        finite_pads=finite_pads,
         physics_hz=physics_hz,
     )
     print(
@@ -277,7 +279,11 @@ def main(argv=None):
     workflow.add_argument("--size", type=int, default=128, choices=(96, 128, 160, 224))
     workflow.add_argument("--resume", action="store_true")
     workflow.add_argument("--two-packages", action="store_true")
-    workflow.add_argument("--compliant-pads", action="store_true")
+    pads = workflow.add_mutually_exclusive_group()
+    pads.add_argument("--compliant-pads", action="store_true")
+    pads.add_argument(
+        "--finite-pads", action="store_true", help="Compliant contacts with 2 mm friction patches"
+    )
     workflow.add_argument("--physics-hz", type=int, choices=(500, 1000, 2000), default=500)
     workflow.add_argument("--replay-workers", type=int, default=1)
     workflow.add_argument("--workers", type=int, default=1)
@@ -307,6 +313,7 @@ def main(argv=None):
             args.resume,
             two_packages=args.two_packages,
             compliant_pads=args.compliant_pads,
+            finite_pads=args.finite_pads,
             physics_hz=args.physics_hz,
             replay_workers=args.replay_workers,
             workers=args.workers,

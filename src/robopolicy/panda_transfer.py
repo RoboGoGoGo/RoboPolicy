@@ -1,0 +1,268 @@
+"""Fit and execute a goal-conditioned RGB trajectory policy for RoboScenario Panda."""
+
+import argparse
+import json
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+
+def _centroid(mask):
+    y, x = np.nonzero(mask)
+    if len(x) < 6:
+        raise ValueError("Required visual region is missing")
+    return [x.mean() / mask.shape[1], y.mean() / mask.shape[0]]
+
+
+def features(image, goal):
+    """Visual coordinates only. The fixed camera sees red packaging and two colored pads."""
+    if image.ndim != 3 or image.shape[-1] != 3 or image.dtype != np.uint8:
+        raise ValueError("Expected an RGB uint8 frame")
+    r, g, b = image.astype(float).transpose(2, 0, 1)
+    package = (r > 150) & (r > 1.9 * g) & (b > g * 1.1) & (b > 45)
+    targets = {
+        "blue": (b > 160) & (b > 1.6 * g) & (b > 3 * r),
+        "orange": (r > 170) & (r > 1.55 * g) & (g > 2 * b) & (g > 70),
+    }
+    return np.array(_centroid(package) + _centroid(targets[goal]))
+
+
+def train(source, checkpoint):
+    from roboscenario.panda_physics import audit, digest
+
+    audit(source)
+    manifest = source / "manifest.json"
+    doc = json.loads(manifest.read_text())
+    records = doc["episodes"]
+    by_goal = {g: [] for g in doc["config"]["goals"]}
+    x, y, used = [], [], []
+    for key, meta in records.items():
+        if meta["split"] != "train" or meta["control"] or meta["status"] != "success":
+            continue
+        with np.load(source / (key + ".npz"), allow_pickle=False) as d:
+            goal = meta["goal"]
+            actions = d["action"]
+            by_goal[goal].append(actions)
+            used.append(key)
+            if goal != "still":
+                x.append(features(d["rgb"][0], goal))
+                y.append(actions.ravel())
+    if not all(by_goal.values()) or len(x) < 6:
+        raise ValueError(
+            "Need successful training episodes for all commands and three or more layouts"
+        )
+    # Multi-output ridge regression maps the initial image and selected destination
+    # to an entire Cartesian setpoint sequence. No teacher geometry enters the fit.
+    x = np.stack(x)
+    y = np.stack(y)
+    mean = x.mean(axis=0)
+    scale = x.std(axis=0)
+    if np.min(scale) < 1e-5:
+        raise ValueError("Insufficient image variation")
+    z = (x - mean) / scale
+    weights = np.linalg.solve(z.T @ z + 0.01 * np.eye(z.shape[1]), z.T @ (y - y.mean(axis=0)))
+    payload = {
+        "schema": "robopolicy.panda-transfer.v1",
+        "manifest_sha256": digest(manifest),
+        "instructions": doc["config"]["goals"],
+        "training_episodes": used,
+        "shape": list(actions.shape),
+        "means": {g: np.mean(a, axis=0).tolist() for g, a in by_goal.items()},
+        "center": mean.tolist(),
+        "scale": scale.tolist(),
+        "weights": weights.tolist(),
+        "bias": y.mean(axis=0).tolist(),
+    }
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=checkpoint.parent) as tmp:
+        candidate = Path(tmp) / "checkpoint.json"
+        candidate.write_text(json.dumps(payload, allow_nan=False))
+        checkpoint.hardlink_to(candidate)
+    return {"training_episodes": len(used), "checkpoint_sha256": digest(checkpoint)}
+
+
+class Policy:
+    def __init__(self, path):
+        self.data = json.loads(Path(path).read_text())
+        if self.data["schema"] != "robopolicy.panda-transfer.v1":
+            raise ValueError("Unsupported checkpoint")
+
+    def predict(self, image, instruction, *, baseline=False):
+        choices = {text: key for key, text in self.data["instructions"].items()}
+        if instruction not in choices:
+            raise ValueError("Instruction outside the trained vocabulary")
+        goal = choices[instruction]
+        if baseline or goal == "still":
+            action = np.array(self.data["means"][goal])
+        else:
+            x = (features(image, goal) - self.data["center"]) / self.data["scale"]
+            action = (x @ self.data["weights"] + self.data["bias"]).reshape(self.data["shape"])
+        if not np.isfinite(action).all():
+            raise ValueError("Invalid prediction")
+        return action
+
+
+def evaluate(source, checkpoint, output):
+    from robophysics.panda import Panda
+    from roboscenario.panda_physics import (
+        Camera,
+        atomic_json,
+        audit,
+        digest,
+        execute,
+        measure,
+        reset,
+        start_hash,
+    )
+
+    audit(source)
+    manifest = source / "manifest.json"
+    policy = Policy(checkpoint)
+    if policy.data["manifest_sha256"] != digest(manifest):
+        raise ValueError("The checkpoint belongs to a different data revision")
+    doc = json.loads(manifest.read_text())
+    cfg = doc["config"]
+    output.mkdir(parents=True, exist_ok=False)
+    env = Panda()
+    cam = Camera(env, cfg["size"], revision=cfg.get("scene_revision", 1))
+    report = {
+        "checkpoint_sha256": digest(checkpoint),
+        "manifest_sha256": digest(manifest),
+        "trials": [],
+    }
+    try:
+        for case in cfg["cases"]:
+            if case["split"] != "test":
+                continue
+            scene = case["layout"]
+            reset(env, scene)
+            state = env.snapshot()
+            cam.configure(scene)
+            start = None
+            for goal, text in cfg["goals"].items():
+                for version in ("mean", "rgb"):
+                    key = f"{case['id']}-{goal}-{version}"
+                    trial = {"case": case["id"], "goal": goal, "policy": version}
+                    try:
+                        obs = env.restore(state)
+                        frame = cam.frame(obs)
+                        actions = policy.predict(frame, text, baseline=version == "mean")
+                        trace = execute(env, cam, actions)
+                        h = start_hash(trace)
+                        if start is None:
+                            start = h
+                        if (
+                            h != start
+                            or not np.array_equal(frame, trace["rgb"][0])
+                            or h != doc["episodes"][case["id"] + "-" + goal]["start"]
+                        ):
+                            raise ValueError("Initial states differ")
+                        metrics = measure(trace, scene, goal, env.floor)
+                        path = output / (key + ".npz")
+                        np.savez_compressed(path, **trace)
+                        trial.update(
+                            status="success" if metrics["success"] else "failure",
+                            start=h,
+                            metrics=metrics,
+                            sha256=digest(path),
+                        )
+                    except Exception as exc:
+                        trial.update(status="error", error=f"{type(exc).__name__}: {exc}")
+                    report["trials"].append(trial)
+                    atomic_json(output / "report.json", report)
+                    print(key, trial["status"], trial.get("error", ""), flush=True)
+    finally:
+        cam.close()
+    if any(t["status"] == "error" for t in report["trials"]):
+        raise RuntimeError("Incomplete comparison, see report.json")
+    report["summary"] = {
+        version: sum(t["policy"] == version and t["status"] == "success" for t in report["trials"])
+        for version in ("mean", "rgb")
+    } | {"trials_each": len(report["trials"]) // 2}
+    atomic_json(output / "report.json", report)
+    return report["summary"]
+
+
+def run(path, train_layouts, test_layouts, seed, size, resume):
+    """One run always includes a dynamics replay and an independent policy rollout."""
+    from roboscenario.panda_physics import atomic_json, audit, collect, digest, plan
+
+    if train_layouts < 3:
+        raise ValueError("Use at least three training layouts")
+    if path.exists() and not resume:
+        raise FileExistsError("Run directory already exists. Use --resume or a new path")
+    dataset = path / "episodes"
+    print("Collecting RGB and physics trajectories", flush=True)
+    collect(dataset, plan(seed, train_layouts, test_layouts), size, resume=resume)
+    print(
+        "Replaying all saved controls and checking state, contacts and applied effort", flush=True
+    )
+    counts = audit(dataset, replay=True)
+    checkpoint = path / "policy.json"
+    if not checkpoint.exists():
+        print("Fitting policy on verified training successes", flush=True)
+        train(dataset, checkpoint)
+    model = Policy(checkpoint)
+    report = {
+        "collected": counts,
+        "training_episodes": len(model.data["training_episodes"]),
+        "checkpoint_sha256": digest(checkpoint),
+    }
+    evaluation = path / "evaluation"
+    index = 0
+    while evaluation.exists():
+        index += 1
+        evaluation = path / f"evaluation-{index}"
+    print("Evaluating the baseline and RGB policy in fresh simulations", flush=True)
+    report["results"] = evaluate(dataset, checkpoint, evaluation)
+    report["evaluation"] = evaluation.name
+    from .panda_review import build_review
+
+    build_review(dataset, evaluation, evaluation / "review.html")
+    print("Offline review saved to", evaluation / "review.html", flush=True)
+    atomic_json(path / "summary.json", report)
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    viewer = commands.add_parser(
+        "review", help="Export side-by-side HTML from a completed comparison"
+    )
+    viewer.add_argument("source", type=Path)
+    viewer.add_argument("evaluation", type=Path)
+    viewer.add_argument("output", type=Path)
+    workflow = commands.add_parser("run", help="Collect and verify experience, fit and evaluate")
+    workflow.add_argument("path", type=Path)
+    workflow.add_argument("--train-layouts", type=int, default=8)
+    workflow.add_argument("--test-layouts", type=int, default=3)
+    workflow.add_argument("--seed", type=int, default=42)
+    workflow.add_argument("--size", type=int, default=128, choices=(96, 128, 160, 224))
+    workflow.add_argument("--resume", action="store_true")
+    for operation in ("train", "evaluate"):
+        sub = commands.add_parser(operation)
+        sub.add_argument("source", type=Path)
+        sub.add_argument("checkpoint", type=Path)
+        if operation == "evaluate":
+            sub.add_argument("output", type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "review":
+        from .panda_review import build_review
+
+        result = build_review(args.source, args.evaluation, args.output)
+    elif args.command == "run":
+        result = run(
+            args.path, args.train_layouts, args.test_layouts, args.seed, args.size, args.resume
+        )
+    elif args.command == "train":
+        result = train(args.source, args.checkpoint)
+    else:
+        result = evaluate(args.source, args.checkpoint, args.output)
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    main()

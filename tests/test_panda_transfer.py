@@ -6,6 +6,26 @@ import pytest
 from robopolicy.panda_transfer import Policy, features
 
 
+def test_verify_needs_both_controllers_on_every_test_start():
+    from robopolicy.panda_verify import _schedule
+
+    cases = [{"id": split, "layout": {}, "split": split} for split in ("train", "test")]
+    doc = {
+        "config": {"cases": cases, "goals": {"still": "Keep still."}},
+        "episodes": {"test-still": {"start": "abc"}},
+    }
+    rows = [
+        {"case": "test", "goal": "still", "policy": name, "start": "abc"}
+        for name in ("rgb", "mean")
+    ]
+    assert _schedule(doc, {"trials": rows}) == {"test": {}}
+    for bad in (rows[:1], rows * 2, [rows[0], dict(rows[1], case="train")]):
+        with pytest.raises(ValueError, match="trials"):
+            _schedule(doc, {"trials": bad})
+    with pytest.raises(ValueError, match="start"):
+        _schedule(doc, {"trials": [rows[0], dict(rows[1], start="def")]})
+
+
 def test_review_verifies_archives_before_loading(tmp_path):
     from robopolicy.panda_review import _trace
 
@@ -13,6 +33,36 @@ def test_review_verifies_archives_before_loading(tmp_path):
     recording.write_bytes(b"changed")
     with pytest.raises(ValueError, match="digest"):
         _trace(recording, {"sha256": "0" * 64})
+
+
+@pytest.mark.parametrize("multi", [False, True])
+def test_verify_finds_transient_rotation_and_load_on_any_package(multi):
+    from robopolicy.panda_verify import _differences
+
+    shape = (3, 2) if multi else (3,)
+    pos, rot, force = (
+        ("body_position", "body_rotation", "body_forces")
+        if multi
+        else ("object", "rotation", "forces")
+    )
+    original = {
+        pos: np.zeros((*shape, 3)),
+        rot: np.tile(np.eye(3), (*shape, 1, 1)),
+        force: np.zeros((*shape, 4)),
+    }
+    fine = {k: v.copy() for k, v in original.items()}
+    index = (1, 1) if multi else 1
+    fine[pos][index] = [0.003, 0.004, 0]
+    fine[rot][index] = np.diag([-1.0, -1.0, 1.0])
+    fine[force][index] = [2, 3, 100, 100]
+    assert _differences(original, fine) == pytest.approx(
+        {
+            "max_position_difference_m": 0.005,
+            "final_position_difference_m": 0.0,
+            "max_rotation_difference_rad": np.pi,
+            "max_pad_load_difference_N": 3.0,
+        }
+    )
 
 
 def test_requested_color_tracks_side_swaps():

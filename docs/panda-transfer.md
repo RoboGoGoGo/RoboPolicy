@@ -3,16 +3,22 @@
 The `robopolicy panda` command collects RoboPhysics trajectories through
 RoboScenario, verifies them by replay, trains a policy and executes fresh
 paired evaluations. It requires the Panda extra from
-[RoboScenario](https://github.com/RoboGoGoGo/RoboScenario) and a working
-headless EGL display for camera rendering. Use Python 3.12.
+[RoboScenario](https://github.com/RoboGoGoGo/RoboScenario). Use Python 3.12.
+The RoboPhysics CPU camera produces RGB, axial depth and instance labels
+without a graphics driver or external simulator. Training and inference
+use RGB only. For a minimal checkout environment use the
+[RoboPhysics launcher](https://github.com/RoboGoGoGo/RoboPhysics#run-a-complete-panda-experiment).
 
 ```sh
-MUJOCO_GL=egl python -m robopolicy panda run runs/transfer --seed 42 --train-layouts 8 --test-layouts 3
+python -m robopolicy panda run runs/transfer --seed 42 --train-layouts 8 --test-layouts 3
 ```
 
 Run again with identical options and `--resume` to recover an interruption.
 Completed datasets and checkpoints are verified before reuse. Evaluation
 writes to a new directory on each run. A new seed requires a new directory.
+RGB-only legacy recordings support offline review and physical replay.
+Paired evaluation checks all initial camera channels and requires fresh
+native recordings and a matching checkpoint.
 
 ## What gets trained
 
@@ -35,7 +41,7 @@ sequence and ignores the image.
 ## Choosing an object and a destination
 
 ```sh
-MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -m robopolicy panda run runs/choice --two-packages --train-layouts 8 --test-layouts 4 --seed 42 --replay-workers 4
+OPENBLAS_NUM_THREADS=1 python -m robopolicy panda run runs/choice --two-packages --train-layouts 8 --test-layouts 4 --seed 42 --replay-workers 4
 ```
 
 This mode fits a shared model for the four red/green package and
@@ -50,8 +56,8 @@ The verdict also checks unintended motion, rotation and contact throughout
 the trial. The review plots grip and lift for the requested package and
 reports peak unintended motion. The weak control uses red on blue.
 Use `--workers 4` on `run` or `evaluate` to run independent simulations
-with one EGL renderer per worker. The default is one process. Reduce the
-count if GPU memory is limited. `--replay-workers` controls the separate
+with one CPU camera per worker. The default is one process.
+`--replay-workers` controls the separate
 CPU verification stage. All comparisons use the initial-state hash from
 the audited collection and preserve the trial schedule in the report.
 
@@ -64,7 +70,8 @@ and a new checkpoint. Rigid pads remain the default.
 ## Artifacts and independent commands
 
 * `episodes/manifest.json` records splits, initial state hashes, outcomes
-  and failures. Each NPZ has RGB, observations, actions and applied efforts.
+  and failures. Each NPZ has RGB, depth, instance labels, physical
+  observations, actions and applied efforts.
 * `policy.json` is a portable NumPy checkpoint. Instantiate
   `robopolicy.panda_transfer.Policy(path)` and call
   `predict(rgb_uint8, instruction)` for a sequence of XYZ setpoints in
@@ -81,9 +88,27 @@ and a new checkpoint. Rigid pads remain the default.
 
 ```sh
 python -m robopolicy panda train runs/transfer/episodes runs/another-policy.json
-MUJOCO_GL=egl python -m robopolicy panda evaluate runs/transfer/episodes runs/another-policy.json runs/comparison
+python -m robopolicy panda evaluate runs/transfer/episodes runs/another-policy.json runs/comparison
 python -m robopolicy panda review runs/transfer/episodes runs/comparison runs/review.html
 ```
+
+## Check numerical sensitivity
+
+```sh
+python -m robopolicy panda verify runs/transfer --factor 2 --workers 4
+```
+
+Verification checks the latest evaluation in the run summary. It rebuilds
+both policies' actions from fresh starts, compares each saved channel and
+recomputes every verdict. It then repeats the same commands with a 1 ms
+physics timestep (0.5 ms with `--factor 4`), keeping the 25 Hz command rate,
+pad law and solver iterations fixed. Joint feedback runs at each physics
+step. Inspect `refinement-2x.json` or `refinement-4x.json` in the evaluation
+directory for verdict changes, package position and orientation differences,
+and changes in finger loads averaged over each 40 ms control interval.
+The summary separates the RGB policy from the image-blind baseline.
+Replay mismatches raise an error. Changes at finer timesteps are reported
+as measurements. Stable verdicts alone do not establish accurate forces.
 
 Use different physical layouts for evaluation. Training on this dataset
 does not establish LIBERO task performance or physical robot transfer.

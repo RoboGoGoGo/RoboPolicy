@@ -147,6 +147,10 @@ def evaluate(source, checkpoint, output, *, workers=1):
         raise ValueError("The checkpoint belongs to a different data revision")
     doc = json.loads(manifest.read_text())
     cfg = doc["config"]
+    if "camera" not in cfg:
+        raise ValueError(
+            "Legacy camera recordings support audit and review. Collect a new native run for paired evaluation."
+        )
     output.mkdir(parents=True, exist_ok=False)
     report = {
         "checkpoint_sha256": digest(checkpoint),
@@ -220,7 +224,7 @@ def run(
         compliant_pads=compliant_pads,
     )
     print(
-        "Replaying all saved controls and checking state, contacts and applied effort", flush=True
+        "Replaying controls and checking states, contacts, efforts and camera channels", flush=True
     )
     counts = audit(dataset, replay=True, workers=replay_workers)
     checkpoint = path / "policy.json"
@@ -252,6 +256,10 @@ def run(
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("verify", help="Replay held-out policies and refine timestep")
+    check.add_argument("path", type=Path)
+    check.add_argument("--workers", type=int, default=1)
+    check.add_argument("--factor", type=int, choices=(2, 4), default=2)
     viewer = commands.add_parser(
         "review", help="Export side-by-side HTML from a completed comparison"
     )
@@ -277,7 +285,11 @@ def main(argv=None):
             sub.add_argument("output", type=Path)
             sub.add_argument("--workers", type=int, default=1)
     args = parser.parse_args(argv)
-    if args.command == "review":
+    if args.command == "verify":
+        from .panda_verify import verify
+
+        result = verify(args.path, workers=args.workers, factor=args.factor)
+    elif args.command == "review":
         from .panda_review import build_review
 
         result = build_review(args.source, args.evaluation, args.output)

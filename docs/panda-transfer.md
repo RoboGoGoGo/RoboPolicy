@@ -55,6 +55,12 @@ count if GPU memory is limited. `--replay-workers` controls the separate
 CPU verification stage. All comparisons use the initial-state hash from
 the audited collection and preserve the trial schedule in the report.
 
+Add `--compliant-pads` to `run` to collect with compliant finger contacts.
+The per-point spring and damper are 40,000 N/m and 20 N s/m. Evaluation
+and replay use the parameters saved by RoboScenario. The option must be
+the same when resuming. A change of contact model needs a fresh collection
+and a new checkpoint. Rigid pads remain the default.
+
 ## Artifacts and independent commands
 
 * `episodes/manifest.json` records splits, initial state hashes, outcomes

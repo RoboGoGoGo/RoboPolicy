@@ -165,7 +165,14 @@ def evaluate(source, checkpoint, output, *, workers=1):
                 jobs.append(
                     (policy, case["layout"], text, expected, output / f"{key}-{version}.npz", trial)
                 )
-    for trial in rendered_trials(_trial, jobs, cfg["size"], cfg.get("scene_revision", 1), workers):
+    for trial in rendered_trials(
+        _trial,
+        jobs,
+        cfg["size"],
+        cfg.get("scene_revision", 1),
+        workers,
+        pad_model=cfg.get("pad_compliance"),
+    ):
         report["trials"].append(trial)
         atomic_json(output / "report.json", report)
         key = "-".join(trial[k] for k in ("case", "goal", "policy"))
@@ -189,6 +196,7 @@ def run(
     resume,
     *,
     two_packages=False,
+    compliant_pads=False,
     replay_workers=1,
     workers=1,
 ):
@@ -209,6 +217,7 @@ def run(
         size,
         resume=resume,
         workers=workers,
+        compliant_pads=compliant_pads,
     )
     print(
         "Replaying all saved controls and checking state, contacts and applied effort", flush=True
@@ -257,6 +266,7 @@ def main(argv=None):
     workflow.add_argument("--size", type=int, default=128, choices=(96, 128, 160, 224))
     workflow.add_argument("--resume", action="store_true")
     workflow.add_argument("--two-packages", action="store_true")
+    workflow.add_argument("--compliant-pads", action="store_true")
     workflow.add_argument("--replay-workers", type=int, default=1)
     workflow.add_argument("--workers", type=int, default=1)
     for operation in ("train", "evaluate"):
@@ -280,6 +290,7 @@ def main(argv=None):
             args.size,
             args.resume,
             two_packages=args.two_packages,
+            compliant_pads=args.compliant_pads,
             replay_workers=args.replay_workers,
             workers=args.workers,
         )

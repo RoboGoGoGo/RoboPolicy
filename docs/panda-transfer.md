@@ -49,7 +49,11 @@ side swaps. The model never receives a body index, mass or simulator pose.
 The verdict also checks unintended motion, rotation and contact throughout
 the trial. The review plots grip and lift for the requested package and
 reports peak unintended motion. The weak control uses red on blue.
-Replay workers only parallelize the CPU trajectory checks.
+Use `--workers 4` on `run` or `evaluate` to run independent simulations
+with one EGL renderer per worker. The default is one process. Reduce the
+count if GPU memory is limited. `--replay-workers` controls the separate
+CPU verification stage. All comparisons use the initial-state hash from
+the audited collection and preserve the trial schedule in the report.
 
 ## Artifacts and independent commands
 

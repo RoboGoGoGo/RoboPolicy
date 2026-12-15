@@ -82,6 +82,7 @@ def _reproduce(env, camera, job):
         scene=env.scene,
         ground_plane=env.ground_plane,
         link_collisions=env.link_pairs is not None,
+        rotation_method=env.rotation_method,
     )
     reset(fine, scene)
     refined = execute(fine, None, actions)
@@ -145,6 +146,7 @@ def verify(path, *, workers=1, factor=2):
             pad_model=cfg.get("pad_compliance"),
             substeps=cfg["substeps"],
             workcell=cfg.get("workcell"),
+            rotation_method=cfg.get("rotation_method", "frozen"),
         )
     )
     original = {

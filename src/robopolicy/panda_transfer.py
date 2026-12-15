@@ -178,6 +178,7 @@ def evaluate(source, checkpoint, output, *, workers=1):
         pad_model=cfg.get("pad_compliance"),
         substeps=cfg["substeps"],
         workcell=cfg.get("workcell"),
+        rotation_method=cfg.get("rotation_method", "frozen"),
     ):
         report["trials"].append(trial)
         atomic_json(output / "report.json", report)

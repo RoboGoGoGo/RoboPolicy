@@ -70,6 +70,11 @@ Alternatively, `--finite-pads` uses compliant pads with a 2 mm radius
 friction patch at each probe. Twist resistance shares the available friction
 with sliding. This radius is an uncalibrated simulation parameter.
 
+Use `--link-collisions` to include arm and hand housing contacts, selected
+self contacts and a finite bench. The score includes unintended collisions.
+The policy still receives only the first RGB frame and the instruction.
+Both replay and timestep refinement use the recorded collision settings.
+
 ## Artifacts and independent commands
 
 * `episodes/manifest.json` records splits, initial state hashes, outcomes

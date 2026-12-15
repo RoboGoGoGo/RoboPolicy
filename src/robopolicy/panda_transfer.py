@@ -177,6 +177,7 @@ def evaluate(source, checkpoint, output, *, workers=1):
         workers,
         pad_model=cfg.get("pad_compliance"),
         substeps=cfg["substeps"],
+        workcell=cfg.get("workcell"),
     ):
         report["trials"].append(trial)
         atomic_json(output / "report.json", report)
@@ -203,6 +204,7 @@ def run(
     two_packages=False,
     compliant_pads=False,
     finite_pads=False,
+    link_collisions=False,
     physics_hz=500,
     replay_workers=1,
     workers=1,
@@ -226,6 +228,7 @@ def run(
         workers=workers,
         compliant_pads=compliant_pads,
         finite_pads=finite_pads,
+        link_collisions=link_collisions,
         physics_hz=physics_hz,
     )
     print(
@@ -279,6 +282,7 @@ def main(argv=None):
     workflow.add_argument("--size", type=int, default=128, choices=(96, 128, 160, 224))
     workflow.add_argument("--resume", action="store_true")
     workflow.add_argument("--two-packages", action="store_true")
+    workflow.add_argument("--link-collisions", action="store_true")
     pads = workflow.add_mutually_exclusive_group()
     pads.add_argument("--compliant-pads", action="store_true")
     pads.add_argument(
@@ -314,6 +318,7 @@ def main(argv=None):
             two_packages=args.two_packages,
             compliant_pads=args.compliant_pads,
             finite_pads=args.finite_pads,
+            link_collisions=args.link_collisions,
             physics_hz=args.physics_hz,
             replay_workers=args.replay_workers,
             workers=args.workers,

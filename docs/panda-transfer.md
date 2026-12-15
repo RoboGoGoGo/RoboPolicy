@@ -32,6 +32,25 @@ are assumptions. There is no replanning after a slip or capability for
 arbitrary language. The comparison policy uses a per-instruction mean
 sequence and ignores the image.
 
+## Choosing an object and a destination
+
+```sh
+MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -m robopolicy panda run runs/choice --two-packages --train-layouts 8 --test-layouts 4 --seed 42 --replay-workers 4
+```
+
+This mode fits a shared model for the four red/green package and
+blue/orange target combinations. For example, the exact instruction
+`Place the green package on the orange target.` selects the green
+and orange pixel regions. A missing region raises an error. The fifth
+instruction is `Keep still.` The camera view is shared across instructions
+for each layout. Use multiples of four layouts per split to balance both
+side swaps. The model never receives a body index, mass or simulator pose.
+
+The verdict also checks unintended motion, rotation and contact throughout
+the trial. The review plots grip and lift for the requested package and
+reports peak unintended motion. The weak control uses red on blue.
+Replay workers only parallelize the CPU trajectory checks.
+
 ## Artifacts and independent commands
 
 * `episodes/manifest.json` records splits, initial state hashes, outcomes

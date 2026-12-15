@@ -23,13 +23,22 @@ def _trace(path, meta):
         sheet = padded.reshape(10, 10, h, w, 3).transpose(0, 2, 1, 3, 4).reshape(10 * h, 10 * w, 3)
         buf = io.BytesIO()
         Image.fromarray(sheet).save(buf, format="PNG")
-        lift = (f["object"][:, 2] - f["object"][0, 2]) * 1000
+        if "body_position" in f:
+            selected = int(meta["goal"].startswith("green-"))
+            z = f["body_position"][:, selected, 2]
+            force = f["body_forces"][:, selected, :2]
+        else:
+            z = f["object"][:, 2]
+            force = f["forces"][:, :2]
+        lift = (z - z[0]) * 1000
+        metrics = meta.get("metrics", meta.get("measurements", {}))
         return {
             "image": base64.b64encode(buf.getvalue()).decode(),
             "success": meta["status"] == "success",
             "lift": lift.round(2).tolist(),
-            "force": f["forces"][:, :2].mean(axis=1).round(2).tolist(),
-            "error": meta.get("metrics", meta.get("measurements", {})).get("target_error_m"),
+            "force": force.mean(axis=1).round(2).tolist(),
+            "error": metrics.get("target_error_m"),
+            "motion": metrics.get("unrequested_motion_m"),
         }
 
 
@@ -42,6 +51,8 @@ def build_review(source, evaluation, output):
         raise ValueError("Evaluation and collection belong to different runs")
     trials = {(r["case"], r["goal"], r["policy"]): r for r in report["trials"]}
     cases = {}
+    goals = manifest["config"]["goals"]
+    control = "red-blue" if "red-blue" in goals else "blue"
     for case in manifest["config"]["cases"]:
         if case["split"] != "test":
             continue
@@ -49,7 +60,7 @@ def build_review(source, evaluation, output):
         if name != f"layout-{case['seed']}" or not isinstance(case["seed"], int):
             raise ValueError("Invalid case ID")
         case_data = {}
-        for goal in ("blue", "orange", "still"):
+        for goal in goals:
             k = f"{name}-{goal}"
             demo = manifest["episodes"][k]
             for method in ("rgb", "mean"):
@@ -59,18 +70,27 @@ def build_review(source, evaluation, output):
                 case_data[goal + "-" + method] = _trace(evaluation / f"{k}-{method}.npz", trial)
             case_data[goal + "-teacher"] = _trace(source / f"{k}.npz", demo)
         weak = manifest["episodes"][name + "-weak"]
-        if weak["start"] != manifest["episodes"][name + "-blue"]["start"]:
+        if (
+            weak["goal"] != control
+            or weak["start"] != manifest["episodes"][name + "-" + control]["start"]
+        ):
             raise ValueError("Negative control starts elsewhere")
-        case_data["blue-weak"] = _trace(source / f"{name}-weak.npz", weak)
+        case_data[control + "-weak"] = _trace(source / f"{name}-weak.npz", weak)
         cases[name] = case_data
     totals = {
         method: sum(row["status"] == "success" for (_, _, p), row in trials.items() if p == method)
         for method in ("mean", "rgb")
     }
-    totals["trials_each"] = len(cases) * 3
-    if not cases or len(trials) != len(cases) * 6 or len(trials) != len(report["trials"]):
+    totals["trials_each"] = len(cases) * len(goals)
+    if (
+        not cases
+        or len(trials) != totals["trials_each"] * 2
+        or len(trials) != len(report["trials"])
+    ):
         raise ValueError("Expected all paired test trials exactly once")
-    data = json.dumps({"cases": cases, "totals": totals}, allow_nan=False).replace("<", "\\u003c")
+    data = json.dumps(
+        {"cases": cases, "totals": totals, "goals": goals, "control": control}, allow_nan=False
+    ).replace("<", "\\u003c")
     temp = output.with_suffix(".html.tmp")
     temp.write_text(_HTML.replace("__DATA__", data))
     temp.replace(output)
@@ -98,7 +118,7 @@ footer{padding:16px 0;font-size:13px;color:#526566;line-height:1.6}#play{backgro
 <main><header><div><small>ROBOPHYSICS &nbsp; / &nbsp; PANDA</small><h1>Transfer trials</h1></div><div><small>HELD-OUT SUCCESSES</small><div id="score"></div></div></header>
 <div class="controls">
 <label>Layout<select id="layout"></select></label>
-<label>Instruction<select id="goal"><option value="blue">Place on blue</option><option value="orange">Place on orange</option><option value="still">Keep still</option></select></label>
+<label>Instruction<select id="goal"></select></label>
 <label>Compare RGB policy with<select id="method"><option value="mean">Average trajectory</option><option value="teacher">Privileged teacher</option><option value="weak">Weak grip · blue only</option></select></label>
 </div>
 <div class="pair"></div>
@@ -109,13 +129,14 @@ footer{padding:16px 0;font-size:13px;color:#526566;line-height:1.6}#play{backgro
 <script>
 const data=__DATA__,el=s=>document.querySelector(s),layout=el('#layout'),goal=el('#goal'),method=el('#method'),pos=el('#pos'),play=el('#play');
 for(const id of Object.keys(data.cases))layout.add(new Option(id.replace('layout-','Layout '),id));
+for(const [id,text] of Object.entries(data.goals))goal.add(new Option(text,id));
 const totals=data.totals;el('#score').textContent='RGB '+totals.rgb+' / '+totals.trials_each+'    ·    Average '+totals.mean+' / '+totals.trials_each;
 let timer=null,panels=[];
 function show(){
  const t=+pos.value; el('.time').textContent=(t/25).toFixed(2)+' / 3.68 s';
  for(const [p,r] of panels){
   p.querySelector('.frame').style.backgroundPosition=(t%10)*100/9+'% '+Math.floor(t/10)*100/9+'%';
-  p.querySelector('.readout').textContent='Lift '+r.lift[t].toFixed(1)+' mm   ·   Grip '+r.force[t].toFixed(1)+' N'+(r.error===null?'':'   ·   Error '+(r.error*1000).toFixed(1)+' mm');
+  p.querySelector('.readout').textContent='Lift '+r.lift[t].toFixed(1)+' mm   ·   Grip '+r.force[t].toFixed(1)+' N'+(r.error===null?'':'   ·   Error '+(r.error*1000).toFixed(1)+' mm')+(r.motion===null?'':'   ·   Peak unintended motion '+(r.motion*1000).toFixed(2)+' mm');
   const c=p.querySelector('canvas'),g=c.getContext('2d');g.clearRect(0,0,600,100);
   for(const [v,scale,base,color] of [[r.lift,140,20,'#007569'],[r.force,20,0,'#c4821d']]){
     g.strokeStyle=color;g.lineWidth=2.5;g.beginPath();v.forEach((a,i)=>g.lineTo(12+576*i/92,92-84*(a+base)/scale));g.stroke();
@@ -124,7 +145,7 @@ function show(){
  }
 }
 function load(){
- method.options[2].disabled=goal.value!=='blue'; if(goal.value!=='blue'&&method.value==='weak')method.value='mean';
+ method.options[2].disabled=goal.value!==data.control; if(goal.value!==data.control&&method.value==='weak')method.value='mean';
  el('.pair').replaceChildren();panels=[];
  for(const mode of ['rgb',method.value]){
   const r=data.cases[layout.value][goal.value+'-'+mode],p=document.createElement('section');p.className='panel';

@@ -38,6 +38,23 @@ def test_visual_inputs_change_with_target_and_object():
         features(image, "blue")
 
 
+def test_selects_both_requested_regions_and_rejects_missing_package():
+    image = np.zeros((40, 40, 3), dtype=np.uint8)
+    image[4:9, 15:20] = [255, 70, 90]
+    image[24:29, 14:19] = [30, 205, 65]
+    image[10:16, 1:7] = [25, 119, 255]
+    image[10:16, 31:37] = [255, 125, 17]
+    red = features(image, "red-blue")
+    green = features(image, "green-blue")
+    orange = features(image, "green-orange")
+    np.testing.assert_array_equal(red[2:], green[2:])
+    np.testing.assert_array_equal(green[:2], orange[:2])
+    assert red[1] < green[1] and green[2] < orange[2]
+    image[24:29, 14:19] = 0
+    with pytest.raises(ValueError, match="missing"):
+        features(image, "green-blue")
+
+
 def test_policy_rejects_unsupported_text_and_uses_still_without_detection(tmp_path):
     path = tmp_path / "policy.json"
     path.write_text(

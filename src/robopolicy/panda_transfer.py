@@ -16,16 +16,22 @@ def _centroid(mask):
 
 
 def features(image, goal):
-    """Visual coordinates only. The fixed camera sees red packaging and two colored pads."""
+    """Locate the requested package and target using the initial RGB frame."""
     if image.ndim != 3 or image.shape[-1] != 3 or image.dtype != np.uint8:
         raise ValueError("Expected an RGB uint8 frame")
     r, g, b = image.astype(float).transpose(2, 0, 1)
-    package = (r > 150) & (r > 1.9 * g) & (b > g * 1.1) & (b > 45)
+    color, target = goal.split("-") if "-" in goal else ("red", goal)
+    packages = {
+        "red": (r > 150) & (r > 1.9 * g) & (b > g * 1.1) & (b > 45),
+        "green": (g > 130) & (g > 2 * r) & (g > 1.8 * b),
+    }
     targets = {
         "blue": (b > 160) & (b > 1.6 * g) & (b > 3 * r),
         "orange": (r > 170) & (r > 1.55 * g) & (g > 2 * b) & (g > 70),
     }
-    return np.array(_centroid(package) + _centroid(targets[goal]))
+    if color not in packages or target not in targets:
+        raise ValueError("Unknown package or destination")
+    return np.array(_centroid(packages[color]) + _centroid(targets[target]))
 
 
 def train(source, checkpoint):
@@ -184,7 +190,9 @@ def evaluate(source, checkpoint, output):
     return report["summary"]
 
 
-def run(path, train_layouts, test_layouts, seed, size, resume):
+def run(
+    path, train_layouts, test_layouts, seed, size, resume, *, two_packages=False, replay_workers=1
+):
     """One run always includes a dynamics replay and an independent policy rollout."""
     from roboscenario.panda_physics import atomic_json, audit, collect, digest, plan
 
@@ -194,11 +202,16 @@ def run(path, train_layouts, test_layouts, seed, size, resume):
         raise FileExistsError("Run directory already exists. Use --resume or a new path")
     dataset = path / "episodes"
     print("Collecting RGB and physics trajectories", flush=True)
-    collect(dataset, plan(seed, train_layouts, test_layouts), size, resume=resume)
+    collect(
+        dataset,
+        plan(seed, train_layouts, test_layouts, revision=3 if two_packages else 2),
+        size,
+        resume=resume,
+    )
     print(
         "Replaying all saved controls and checking state, contacts and applied effort", flush=True
     )
-    counts = audit(dataset, replay=True)
+    counts = audit(dataset, replay=True, workers=replay_workers)
     checkpoint = path / "policy.json"
     if not checkpoint.exists():
         print("Fitting policy on verified training successes", flush=True)
@@ -241,6 +254,8 @@ def main(argv=None):
     workflow.add_argument("--seed", type=int, default=42)
     workflow.add_argument("--size", type=int, default=128, choices=(96, 128, 160, 224))
     workflow.add_argument("--resume", action="store_true")
+    workflow.add_argument("--two-packages", action="store_true")
+    workflow.add_argument("--replay-workers", type=int, default=1)
     for operation in ("train", "evaluate"):
         sub = commands.add_parser(operation)
         sub.add_argument("source", type=Path)
@@ -254,7 +269,14 @@ def main(argv=None):
         result = build_review(args.source, args.evaluation, args.output)
     elif args.command == "run":
         result = run(
-            args.path, args.train_layouts, args.test_layouts, args.seed, args.size, args.resume
+            args.path,
+            args.train_layouts,
+            args.test_layouts,
+            args.seed,
+            args.size,
+            args.resume,
+            two_packages=args.two_packages,
+            replay_workers=args.replay_workers,
         )
     elif args.command == "train":
         result = train(args.source, args.checkpoint)

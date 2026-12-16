@@ -1,28 +1,181 @@
 # RoboPolicy
 
-**Train and adapt robot policies, then release exact checkpoints with data lineage
-and measured evidence.** RoboPolicy owns learning, dataset provenance, training
-state and inference releases. [RoboGoGoGo](https://github.com/RoboGoGoGo/RoboGoGoGo)
-owns environment execution, recordings and fresh simulation evaluations.
+**Train robot policies, test them on fresh starts and share a checkpoint
+with the evidence behind it.** RoboPolicy supports imitation learning,
+online reinforcement learning, model-based control and fine-tuning
+vision-language-action models. Start with a small CPU experiment or
+choose a native training profile for a specific robot and dataset.
 
-RoboPolicy is the model and learning layer behind robot applications. Its scope
-covers ML/AI methods for perception, prediction, planning and control, including
-supervised learning, imitation, reinforcement learning, world models and
-vision-language-action models. Choose and qualify the method for the application;
-the supported training/execution paths below record the current implemented scope.
+![Two Panda rollouts for the same red-to-blue instruction. The RGB policy lifts the red package while the mean trajectory misses it.](docs/policy-comparison.gif)
 
-The research mission is robot RSI and general intelligence across tasks,
-environments and robot bodies. Native training, retained experience and independent
-evaluation provide the current foundation. Generalization and learned improvement
-procedures remain research objectives.
+*Place the red package on the blue target.* Both controllers start on
+the same held-out layout. The policy on the left uses the initial camera
+image. The baseline on the right repeats the average trajectory for this
+instruction. On this start, the visual policy lifts the package 79.8 mm
+and finishes 1.3 mm from the target. The baseline misses by 117 mm.
+The animation uses a closer view rendered from the recorded poses.
+
+[CPU experiment](#train-a-visual-policy-on-cpu) · [Results](#what-did-the-policy-learn) · [Training paths](#choose-a-training-path) · [Panda Lift](#start-with-native-training) · [Online learning](#learn-from-simulator-interaction) · [π0.5](#adapt-a-vision-language-action-model) · [Evaluation](#evaluate-and-open-in-robogogogo)
+
+## Train a visual policy on CPU
+
+This experiment runs from collection through policy fitting, fresh
+simulation and playback. It uses a CPU camera, a built-in Panda arm and
+two packages. You can run it without a GPU, external dataset, model
+weights, graphics driver or browser server.
+
+| Project | Role in this experiment |
+| --- | --- |
+| [RoboScenario](https://github.com/RoboGoGoGo/RoboScenario) | Generate paired starts, record the teacher, score and audit each attempt |
+| [RoboPhysics](https://github.com/RoboGoGoGo/RoboPhysics) | Compute contact and motion, render the camera and launch the experiment |
+| RoboPolicy | Fit trajectories from RGB and instructions, compare controllers and generate an offline review |
+
+Use Git and Python 3.12. Keep the three checkout names as shown so the
+launcher can find them. The lightweight example imports the policy
+directly from source. The full learning profiles below have separate
+dependencies.
+
+```sh
+git clone https://github.com/RoboGoGoGo/RoboPolicy.git robopolicy
+git clone https://github.com/RoboGoGoGo/RoboScenario.git roboscenario
+git clone https://github.com/RoboGoGoGo/RoboPhysics.git robophysics
+cd robophysics
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install numpy==1.26.4 numba==0.68.1 scipy==1.17.1 pillow==13.0.0
+python scripts/panda_pipeline.py run runs/choice --two-packages --compliant-pads \
+  --seed 9250 --train-layouts 4 --test-layouts 4 --size 96 --workers 4 --replay-workers 4
+```
+
+Open **`runs/choice/evaluation/review.html`** locally. Select layout
+9254 and the red-to-blue command for the comparison above. Scrub the
+recordings together and compare finger load, lift and final placement.
+The first run includes kernel compilation. Lower the worker counts on
+a smaller machine. Use `--resume` with the same experiment settings to
+recover an interrupted collection, or a fresh directory to change the split.
+
+### What did the policy learn?
+
+The teacher executes six attempts per layout from a shared start. Four
+attempts select a red or green package and a blue or orange destination.
+One asks the arm to stay still. One repeats the red-to-blue attempt with
+a weak grip. These are separate physical trials.
+
+In a local CPU run with the settings above, all 48 recordings replayed.
+The collection had 40 successes, eight weak-grip failures and no errors.
+Only 20 successful, non-control episodes from the four training layouts
+entered the fit. The remaining four layouts were reserved for evaluation.
+
+| Fresh evaluation on four held-out layouts | RGB policy | Mean trajectory per instruction |
+| --- | ---: | ---: |
+| Package transfers | 16 / 16 | 0 / 16 |
+| Keep still | 4 / 4 | 4 / 4 |
+| Total | 20 / 20 | 4 / 20 |
+
+The comparison tests whether the policy uses visual information about
+the layout. Averaging actions can produce a trajectory that misses both
+packages when their order swaps. Both controllers can learn to keep still.
+
+- **Input.** The first 96 × 96 RGB frame and one of five exact instructions.
+  A fixed color detector locates the requested package and destination.
+- **Fit.** Multi-output ridge regression maps normalized image coordinates
+  to a sequence of Cartesian targets and grip forces. Keep-still uses its
+  own learned mean sequence.
+- **Execution.** A joint feedback controller tracks 92 actions at 25 Hz.
+  The model receives no object poses, mass, contact forces or instance IDs.
+- **Scoring.** The simulator checks lift, support, release, settled placement
+  and unintended motion or contact with the other package.
+
+The camera, colors and vocabulary are fixed. The visual policy cannot
+replan after a slip. These results cover four layouts in this simulation.
+They leave open how the policy would handle different lighting, natural
+language, new objects or a physical arm.
+
+### Inspect the checkpoint
+
+Use the same terminal in the `robophysics` checkout. Make the sibling
+RoboPolicy source visible to Python for the following snippet.
+
+```sh
+export PYTHONPATH="$PWD/../robopolicy/src"
+```
+
+```python
+import numpy as np
+from robopolicy.panda_transfer import Policy
+
+policy = Policy("runs/choice/policy.json")
+with np.load("runs/choice/episodes/layout-9254-red-blue.npz", allow_pickle=False) as episode:
+    image = episode["rgb"][0]
+
+instruction = "Place the red package on the blue target."
+actions = policy.predict(image, instruction)
+baseline = policy.predict(image, instruction, baseline=True)
+print(actions.shape)                   # (92, 4)
+print(actions[40].round(3).tolist())    # [0.324, -0.106, 0.465, 12.0]
+print(baseline[40].round(3).tolist())   # [0.331, -0.006, 0.465, 12.0]
+```
+
+Each row contains x, y and z in metres followed by closing force per
+finger in newtons. To change the target while keeping the image fixed,
+try `Place the green package on the orange target.` or `Keep still.`
+The predictor rejects text outside the trained instruction set.
+
+### Audit and refit
+
+| Under `runs/choice/` | What to inspect |
+| --- | --- |
+| `episodes/manifest.json` | Physical split, goals, control flags, starting state hashes and per-trial verdicts |
+| `episodes/*.npz` | Aligned actions, efforts, state, contact traces, RGB, depth and instance labels |
+| `policy.json` | Training episode IDs, dataset manifest digest, regression weights and control means |
+| `evaluation/report.json` | Per-policy results, trial metrics and checkpoint identity |
+| `evaluation/review.html` | Synchronized playback without a server |
+| `summary.json` | Collection counts, fit size and fresh evaluation totals |
+
+Run these steps independently from the same checkout. The audit
+regenerates the original observations. The refit reads the verified
+training split. Verification reruns both policies and repeats their
+controls with a finer physics timestep.
+
+```sh
+python scripts/panda_pipeline.py audit runs/choice/episodes --replay --replay-workers 4
+python scripts/panda_pipeline.py train runs/choice/episodes runs/refit.json
+python scripts/panda_pipeline.py verify runs/choice --factor 2 --workers 4
+```
+
+The refit produced the same checkpoint SHA-256 in this environment.
+Halving the physics step from 2 ms to 1 ms preserved all 40 evaluation
+verdicts. Peak package position changed by up to 0.34 mm and the largest
+change in a 40 ms mean pad load was 0.73 N. Agreement on task outcomes
+can coexist with different contact forces.
+
+For a different experiment, use a fresh output directory. The
+[Panda transfer guide](docs/panda-transfer.md) covers camera resolution,
+alternative pads, replay and independent evaluation. Start a fresh
+terminal before switching to the native profiles below.
 
 ## Check a policy update
 
 Keep the parent checkpoint, training data revision and observation contract.
 Run the parent and candidate with the same task, controller, reset seeds and
-step limit. Inspect newly failed trials, successful recoveries and missing
-outcomes separately. Evaluate the chosen version on reserved seeds and an
-earlier task to check retention. See [evaluation and export](#evaluate-and-open-in-robogogogo).
+step limit. Record the starting state identity when available.
+
+| Parent | Candidate | What to investigate |
+| --- | --- | --- |
+| Success | Failure | A lost capability, a changed start or an execution difference |
+| Failure | Success | A recovered case to confirm on reserved starts |
+| Failure | Failure | Common failure stage, such as approach, contact or release |
+| Unknown | Any | Missing measurements or runtime errors before comparing scores |
+
+Two policies can have identical overall success rates and fail on
+different cases. Replay lost and recovered cases separately. Keep
+earlier tasks in the evaluation to check retention.
+
+One [generated PickCube experiment](docs/generated-experience.md) reduced
+validation action error from about 0.321 to 0.024 MSE while scoring 0/2
+fresh native successes. Offline prediction error and task completion
+answer different questions. Generalization across bodies and automatic
+self-improvement remain research goals.
 
 ## Choose a training path
 
@@ -42,10 +195,13 @@ Online SAC/HER and TD-MPC2 support explicitly bound manipulation scenes; general
 Run `robopolicy policies` for the recipe catalog and its declared support levels.
 [Training-base guide](docs/training-base.md).
 
-For dataset-free interaction learning, use **RoboGoGoGo → Train**,
-or `make setup-online` and `robopolicy online train`. [Online learning](docs/online-learning.md).
-
 ## Start with native training
+
+The Panda Lift recipe learns a recurrent controller from public
+robomimic demonstrations. Its inputs include privileged object state
+and robot measurements. This is a separate experiment from the visual
+transfer example above. If you already cloned RoboPolicy, open that
+checkout and start with the setup command.
 
 Use Python **3.12 or 3.13** for the native profiles. Install each framework in its
 own environment. Commands below run from this checkout:
@@ -85,6 +241,85 @@ and its `.venv-lerobot/bin/robopolicy` command with an ACT/Diffusion recipe.
 model assets, hardware and evidence limits. The separate [π0.5 profile](docs/pi05-libero.md) uses Torch 2.14.1 / CUDA 13.2.
 Do not combine native profiles
 in one environment.
+
+## Learn from simulator interaction
+
+Use this route when you can sample the environment directly and have a
+native reward and success condition. SAC learns a policy from replayed
+transitions. HER can relabel goals for compatible goal-conditioned
+environments. TD-MPC2 learns latent dynamics and plans actions.
+
+For the SAC profile, use Linux and Python 3.12. Run from the RoboPolicy
+root with a matching RoboGoGoGo checkout alongside it. Supply the path
+explicitly if your checkout has a different name.
+
+```sh
+make setup-online PYTHON=python3.12 SETUP_ARGS="--sim-source ../robogogogo"
+.venv-online/bin/robopolicy online train --preset kinova-groceries \
+  --steps 250000 --workers 4 --seed 0 --device cpu \
+  --eval-seeds 200000 200001 200002 200003 200004 \
+  --output runs/kinova-sac --dry-run
+```
+
+The dry run validates a request for a Kinova3 PickPlace task. Remove
+`--dry-run` to start learning. After a completed run, resume in a fresh
+directory or evaluate on new seeds. The CLI uses a total interaction
+target, so the 500,000-step budget below includes the original steps.
+
+```sh
+.venv-online/bin/robopolicy online train --resume runs/kinova-sac \
+  --steps 500000 --output runs/kinova-sac-resumed
+.venv-online/bin/robopolicy online evaluate --artifact runs/kinova-sac-resumed \
+  --seeds 300000 300001 300002 --output runs/kinova-sac-fresh
+```
+
+Inspect per-seed return, native success, episode length and initial
+conditions. Physical observations may include privileged state. Record
+that access when comparing against vision-only methods. See the
+[SAC and HER](docs/online-learning.md) and [TD-MPC2](docs/physics-learning.md)
+profiles for supported environments and training settings.
+
+## Adapt a vision-language-action model
+
+The π0.5 profile fine-tunes the action expert while freezing the
+vision-language model. Use a separate Linux environment with a compatible
+NVIDIA GPU. The recorded run used an RTX A6000 with 48 GB and CUDA 13.2.
+These commands pin both the 40-task LIBERO dataset and the parent model.
+
+```sh
+make setup-pi05 PYTHON=python3.12 TORCH=cu132
+.venv-pi05/bin/robopolicy dataset download --repo-id lerobot/libero \
+  --revision a1aaacb7f6cd6ee5fb43120f673cebb0cfea7dd4 \
+  --output runs/datasets/libero --max-gb 3
+.venv-pi05/bin/robopolicy model download --repo-id lerobot/pi05-libero \
+  --revision 9ba5431256f4136a01c224ab0307b0d3035cc92c \
+  --output runs/pretrained/pi05-libero --max-gb 12
+.venv-pi05/bin/robopolicy model pi05-tokenizer --output runs/pretrained/pi05-tokenizer
+.venv-pi05/bin/robopolicy train --recipe pi05-libero \
+  --dataset runs/datasets/libero --pretrained runs/pretrained/pi05-libero \
+  --model-assets runs/pretrained/pi05-tokenizer \
+  --output runs/pi05-adaptation --steps 200 --batch-size 2 --seed 0 --device cuda
+```
+
+The [recorded qualification](docs/pi05-libero-validation.json) used 1,340
+training and 353 held-out episodes. At 200 updates the sampled held-out
+objective was approximately 0.0598. A fresh RoboGoGoGo runtime then
+executed the prepared release with a 280-step limit.
+
+| Native task | Seed | Result | Steps |
+| --- | ---: | --- | ---: |
+| LIBERO Spatial 0 | 0 | Success | 74 |
+| LIBERO Spatial 1 | 0 | Success | 113 |
+
+These are two integration checks from the model's existing task
+distribution. To measure improvement, run the frozen parent on identical
+starts, include more seeds and reserve unseen tasks. Check whether the
+requested object changes when the instruction changes. The default
+LIBERO scorer still tests the original benchmark goal.
+
+The release binding expects two 256 × 256 cameras, Panda end-effector
+state and seven native controls at 20 Hz. The [π0.5 guide](docs/pi05-libero.md)
+covers the tokenizer, upstream weight terms and export procedure.
 
 ## One training entry point, explicit checks
 
@@ -162,6 +397,40 @@ Supported bindings preserve robot/controller, ordered observations/actions,
 processors, cameras and timing. ACT/SO-100 and other unpaired releases remain
 usable through native LeRobot tools until a simulator binding is verified.
 [Context/adaptation scope](docs/context-adaptation.md).
+
+### Export a verified Lift workflow
+
+After a complete evaluation, attach its report to the matching checkpoint.
+Choose a license you can grant for the weights. This example uses
+`apache-2.0` and a local package ID. The SDK creates a portable ZIP of
+the model and its workbench configuration.
+
+```sh
+.venv-robomimic/bin/robopolicy release prepare \
+  --artifact runs/lift-check --evidence runs/lift-check-evaluation/evaluation.json \
+  --model-id lift-check --version 0.1.0 --license apache-2.0 \
+  --output runs/releases/lift-check/0.1.0
+.venv-robomimic/bin/robopolicy release package \
+  --release runs/releases/lift-check/0.1.0 \
+  --id example/lift-check --evaluation --archive --output runs/lift-check.zip
+```
+
+Install the ZIP through RoboGoGoGo's **Packages** page. Open the
+workflow and compare the recorded seeds, step cap and camera frames
+with the original evaluation. The [integration record](docs/reference-experiment-validation.json)
+for an existing trained Lift release reports 45 and 50 steps on two seeds.
+The two-update setup check above uses different weights and may fail both.
+
+### Troubleshooting
+
+| Symptom | Check first |
+| --- | --- |
+| Recipe unavailable | Run `robopolicy policies` in the intended native environment and check the recipe name. |
+| Dataset verification failed | Compare the resolved revision, manifest, split and file inventory before resuming. |
+| A checkpoint fails to load | Match architecture, preprocessing, camera order, action convention and runtime versions. |
+| A completed fit misses the goal | Replay the failed seed and compare the observation channels and applied actions with the teacher. |
+| Evaluation evidence is rejected | Confirm the checkpoint digest, environment identity and completion status of all requested cases. |
+| A release has no runnable simulator | Check the native binding. Unpaired releases can still support offline prediction. |
 
 ## Quality and development
 

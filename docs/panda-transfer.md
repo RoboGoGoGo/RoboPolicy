@@ -7,7 +7,7 @@ paired evaluations. It requires the Panda extra from
 The RoboPhysics CPU camera produces RGB, axial depth and instance labels
 without a graphics driver or external simulator. Training and inference
 use RGB only. For a minimal checkout environment use the
-[RoboPhysics launcher](https://github.com/RoboGoGoGo/RoboPhysics#run-a-complete-panda-experiment).
+[RoboPhysics launcher](https://github.com/RoboGoGoGo/RoboPhysics/blob/main/docs/panda-experiment.md).
 
 ```sh
 python -m robopolicy panda run runs/transfer --seed 42 --train-layouts 8 --test-layouts 3

@@ -110,3 +110,12 @@ def test_camera_contract(tmp_path):
     for sizes in ({"wrist": [48, 64]}, {"room": [64, 48]}, {"wrist": [True, 48]}):
         with pytest.raises(ValueError):
             sensor_splits(runs, channels=channels, camera_sizes=sizes)
+
+
+def test_fixture_effort_is_never_a_robot_demonstration():
+    from types import SimpleNamespace
+
+    probe = dict(action="fixture_effort", outcome={"passed": True}, start_group="fixture")
+    run = SimpleNamespace(verified_trials=lambda: [probe])
+    with pytest.raises(ValueError, match="Empty split"):
+        sensor_splits({"train": [run]}, channels=["room_rgb"])

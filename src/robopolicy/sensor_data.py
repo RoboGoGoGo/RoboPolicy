@@ -130,6 +130,9 @@ def sensor_splits(runs, *, channels, robot=None, camera_sizes=None):
     for split, inputs in runs.items():
         for run in inputs:
             for trial in run.verified_trials():
+                # Direct fixture probes have observations but no robot commands.
+                if trial["action"] == "fixture_effort":
+                    continue
                 group = trial["start_group"]
                 if groups.setdefault(group, split) != split:
                     raise ValueError("Matched physical start appears in multiple splits")

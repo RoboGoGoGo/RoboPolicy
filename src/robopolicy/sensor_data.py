@@ -85,7 +85,31 @@ class SensorDataset(Dataset):
         }
 
 
-def sensor_splits(runs, *, channels, robot=None):
+def _camera_contract(channels, sizes):
+    expected = {}
+    if sizes is None:
+        return expected
+    cameras = {}
+    for key in channels:
+        for suffix in ("_rgb", "_depth_m"):
+            if key.endswith(suffix):
+                cameras[key] = key.removesuffix(suffix)
+    if not isinstance(sizes, dict) or set(sizes) != set(cameras.values()):
+        raise ValueError("Declare dimensions for exactly the selected cameras")
+    for key, camera in cameras.items():
+        size = sizes[camera]
+        if (
+            not isinstance(size, (tuple, list))
+            or len(size) != 2
+            or any(type(d) is not int or not 1 <= d <= 4096 for d in size)
+        ):
+            raise ValueError(f"Invalid [width, height] for {camera}")
+        w, h = size
+        expected[key] = (h, w, 3) if key.endswith("_rgb") else (h, w)
+    return expected
+
+
+def sensor_splits(runs, *, channels, robot=None, camera_sizes=None):
     """Replay every input and enforce disjoint starts before producing training pairs.
 
     Provide a mapping from train, validation or test to lists of SensorRun.
@@ -98,6 +122,7 @@ def sensor_splits(runs, *, channels, robot=None):
     channels = tuple(channels)
     if not channels or len(set(channels)) != len(channels) or "previous_action" in channels:
         raise ValueError("Select unique sensor or proprioception channels")
+    expected = _camera_contract(channels, camera_sizes)
     groups = {}
     pairs = {split: [] for split in runs}
     contract = None
@@ -123,6 +148,9 @@ def sensor_splits(runs, *, channels, robot=None):
                 with frames[0].read() as obs:
                     if set(channels) - set(obs.files):
                         raise ValueError(f"Missing observation channels for {trial['robot']}")
+                    for key, shape in expected.items():
+                        if obs[key].shape != shape:
+                            raise ValueError(f"Expected {key} shape {shape}, got {obs[key].shape}")
                     spec = (
                         trial["action"],
                         trial["control_hz"],

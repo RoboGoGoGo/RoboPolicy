@@ -43,3 +43,18 @@ controllers. The loader rejects overlap across the requested splits.
 Use separate calls for incompatible joint orders, action types, rates or
 image dimensions. Use `robot="lab_rover"` to select one design in mixed
 captures. Keep the split assignments consistent across calls.
+
+### Declare policy input sizes
+
+Use one JSON file such as `{"wrist":[160,100],"room":[320,200]}` for both
+RoboScenario capture (`--policy-sizes cameras.json`) and the model input check.
+
+```python
+sizes = json.loads(Path("cameras.json").read_text())
+data = sensor_splits(runs, channels=["wrist_rgb", "wrist_depth_m", "room_rgb"],
+                     camera_sizes=sizes)
+```
+
+Sizes are width then height, per selected camera. The loader rejects mismatches
+before training. Omit the mapping to infer the common shape from verified
+observations. Demo RGB files are separate and never enter the dataset.

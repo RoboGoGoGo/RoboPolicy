@@ -74,3 +74,39 @@ def test_distinct_room_split(run, tmp_path):
     )
     assert len(parts["train"]) == 9 and len(parts["test"]) == 6
     assert parts["train"][0]["action"].shape == parts["test"][0]["action"].shape
+
+
+def test_camera_contract(tmp_path):
+    from types import SimpleNamespace
+
+    channels = ["wrist_rgb", "wrist_depth_m"]
+    frames = []
+    from hashlib import sha256
+
+    folder = tmp_path / "observations"
+    folder.mkdir()
+    for i in range(2):
+        path = folder / f"{i}.npz"
+        np.savez(
+            path,
+            wrist_rgb=np.zeros((48, 64, 3), np.uint8),
+            wrist_depth_m=np.ones((48, 64)),
+            previous_action=np.zeros((i, 2)),
+        )
+        frames.append(
+            dict(file=path.name, tick=i, observation_sha256=sha256(path.read_bytes()).hexdigest())
+        )
+    trial = dict(
+        frames=frames,
+        start_group="a",
+        outcome={"passed": True},
+        instruction="lift",
+        action="position",
+        control_hz=20,
+    )
+    runs = {"train": [SimpleNamespace(capture=tmp_path, verified_trials=lambda: [trial])]}
+    dataset = sensor_splits(runs, channels=channels, camera_sizes={"wrist": [64, 48]})["train"]
+    assert dataset[0]["observations"]["wrist_rgb"].shape == (3, 48, 64)
+    for sizes in ({"wrist": [48, 64]}, {"room": [64, 48]}, {"wrist": [True, 48]}):
+        with pytest.raises(ValueError):
+            sensor_splits(runs, channels=channels, camera_sizes=sizes)

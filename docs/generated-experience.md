@@ -1,9 +1,11 @@
-# Learn and evaluate generated native experience
+# Train GoalBC on an existing native dataset
 
-RoboScenario owns scenario programs and teacher generation. RoboGoGoGo owns
-native execution, recording and inspection. RoboPolicy owns learning and exact
-checkpoint evaluation. The SDK supplies the shared dataset contract; no copied
-simulator or generator implementation is needed in the learner.
+Use this workflow for an unpacked `robopolicy-dataset-v1` dataset with
+a `dataset.json` index and native episode archives. The
+[archived RoboScenario workbench](https://github.com/RoboGoGoGo/RoboScenario/tree/1df2c4c9cc49bb542f69e0b0442953cc75b3a0e3)
+produced this format. For current scene recordings, download **Dataset ZIP**
+and use the [sensor dataset adapter](robot-sensors.md). A **VLA ZIP** contains
+observation and action pairs without a GoalBC index.
 
 Component-generated datasets retain a portable resolution lock in their source
 provenance: exact task/program, robot, environment, sensor rig, assets and provider
@@ -17,7 +19,7 @@ From the RoboPolicy checkout, install the simulation extra for native dataset
 inspection and the original MuJoCo reference environment. For ManiSkill task
 evaluation use the `[maniskill]` extra instead. This is an explicitly qualified
 ManiSkill 3.0.1/Torch 2.7.1 execution profile, separate from the latest model-family
-runtimes. Workcell tasks additionally require the RoboScenario environment plugin.
+runtimes. Workcell tasks additionally require the environment plugin from the original archived checkout.
 
 ```sh
 python -m pip install -e '.[maniskill]'
@@ -42,7 +44,7 @@ the model environment's Python executable. It does not silently substitute the
 original planar reaching environment. Keep the checkpoint at its bound path and
 use an installed RoboPolicy environment for serving.
 
-A RoboScenario **dataset ZIP** can also be imported through RoboGoGoGo's
+An archived GoalBC dataset ZIP can also be imported through RoboGoGoGo's
 **Datasets → Import generated experience** page. The owned import directory and
 baseline command are displayed there. The ZIP contains the existing index and
 episode archives, rather than a new training data format.
@@ -90,7 +92,7 @@ competence. Data coverage, training budget and model/recipe selection remain ope
 
 ### Composed task instructions
 
-RoboScenario's task composer exports ordered reach/pick/place/push instructions
+The archived task composer exported ordered reach/pick/place/push instructions
 through the same native dataset format. New GoalBC processors choose a token
 budget large enough for the dataset's full training instructions (at least 16);
 existing saved processors retain their explicit limits and still reject longer

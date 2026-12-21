@@ -11,6 +11,13 @@
       "group": "robopolicy"
     },
     {
+      "source": "docs/robot-sensors.md",
+      "slug": "robopolicy/robot-sensors",
+      "title": "Learn from scene recordings",
+      "description": "Load verified RoboScenario observations and action chunks, select cameras and keep matched starts in the same split.",
+      "group": "robopolicy"
+    },
+    {
       "source": "docs/online-learning.md",
       "slug": "robopolicy/online-learning",
       "title": "Online reinforcement learning",

@@ -454,8 +454,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and
 [Apache-2.0](LICENSE). External code, datasets and model weights retain their own
 terms. Declare a weights license you can grant when preparing a release.
 
-Generated native RoboScenario data now has a shared SDK contract, complete local
-inspection, a generic GoalBC baseline recipe, native held-out evaluation and
-RoboGoGoGo workflow export. See [generated experience](docs/generated-experience.md)
-for the full path and its limits, including the initial unsuccessful learned
-PickCube pilot.
+For current RoboScenario recordings, start with the
+[sensor dataset adapter](docs/robot-sensors.md). It verifies the original
+trials and pairs observations with action chunks. For older datasets
+with a `robopolicy-dataset-v1` index, see the [GoalBC guide](docs/generated-experience.md)
+and its held-out PickCube results.

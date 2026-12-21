@@ -10,14 +10,9 @@ from . import __version__
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == "panda":
-        from .panda_transfer import main as panda_main
-
-        return panda_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=f"robopolicy {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("panda", help="Collect, replay, train and compare Panda transfer policies")
     sub.add_parser("formats", help="Show shared data formats, storage locations and import routes")
     sub.add_parser("policies", help="List policy families, training recipes and their scope")
     o = sub.add_parser("online", help="Learn robot policies directly from simulator interaction")

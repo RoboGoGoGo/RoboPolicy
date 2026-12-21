@@ -3,154 +3,21 @@
 **Train robot policies, test them on fresh starts and share a checkpoint
 with the evidence behind it.** RoboPolicy supports imitation learning,
 online reinforcement learning, model-based control and fine-tuning
-vision-language-action models. Start with a small CPU experiment or
-choose a native training profile for a specific robot and dataset.
+vision-language-action models. Choose a training profile for the robot, observations and actions in your dataset.
 
-![Two Panda rollouts for the same red-to-blue instruction. The RGB policy lifts the red package while the mean trajectory misses it.](docs/policy-comparison.gif)
+[Training paths](#choose-a-training-path) · [Scene recordings](docs/robot-sensors.md) · [Native training](#start-with-native-training) · [Online learning](#learn-from-simulator-interaction) · [VLA adaptation](#adapt-a-vision-language-action-model) · [Evaluation](#evaluate-and-open-in-robogogogo)
 
-*Place the red package on the blue target.* Both controllers start on
-the same held-out layout. The policy on the left uses the initial camera
-image. The baseline on the right repeats the average trajectory for this
-instruction. On this start, the visual policy lifts the package 79.8 mm
-and finishes 1.3 mm from the target. The baseline misses by 117 mm.
-The animation uses a closer view rendered from the recorded poses.
+## Learn from scene recordings
 
-[CPU experiment](#train-a-visual-policy-on-cpu) · [Results](#what-did-the-policy-learn) · [Training paths](#choose-a-training-path) · [Panda Lift](#start-with-native-training) · [Online learning](#learn-from-simulator-interaction) · [π0.5](#adapt-a-vision-language-action-model) · [Evaluation](#evaluate-and-open-in-robogogogo)
+Start with the [sensor dataset adapter](docs/robot-sensors.md) to inspect
+a recording from RoboScenario. Use **Dataset ZIP** for the source trials,
+camera calibration and observations needed for replay. Choose the sensor
+channels available to the policy, keep matched starts together and reserve
+independent layouts for evaluation.
 
-## Train a visual policy on CPU
-
-This experiment runs from collection through policy fitting, fresh
-simulation and playback. It uses a CPU camera, a built-in Panda arm and
-two packages. You can run it without a GPU, external dataset, model
-weights, graphics driver or browser server.
-
-| Project | Role in this experiment |
-| --- | --- |
-| [RoboPhysics](https://github.com/RoboGoGoGo/RoboPhysics) | Simulate and render paired starts, record the teacher, score and replay each attempt |
-| RoboPolicy | Fit trajectories from RGB and instructions, compare controllers and generate an offline review |
-
-Use Git and Python 3.12. Keep the two checkout names as shown so the
-launcher can find them. The lightweight example imports the policy
-directly from source. The full learning profiles below have separate
-dependencies.
-
-```sh
-git clone https://github.com/RoboGoGoGo/RoboPolicy.git robopolicy
-git clone https://github.com/RoboGoGoGo/RoboPhysics.git robophysics
-cd robophysics
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install numpy==1.26.4 numba==0.68.1 scipy==1.17.1 pillow==13.0.0
-python scripts/panda_pipeline.py run runs/choice --two-packages --compliant-pads \
-  --seed 9250 --train-layouts 4 --test-layouts 4 --size 96 --workers 4 --replay-workers 4
-```
-
-Open **`runs/choice/evaluation/review.html`** locally. Select layout
-9254 and the red-to-blue command for the comparison above. Scrub the
-recordings together and compare finger load, lift and final placement.
-The first run includes kernel compilation. Lower the worker counts on
-a smaller machine. Use `--resume` with the same experiment settings to
-recover an interrupted collection, or a fresh directory to change the split.
-
-### What did the policy learn?
-
-The teacher executes six attempts per layout from a shared start. Four
-attempts select a red or green package and a blue or orange destination.
-One asks the arm to stay still. One repeats the red-to-blue attempt with
-a weak grip. These are separate physical trials.
-
-In a local CPU run with the settings above, all 48 recordings replayed.
-The collection had 40 successes, eight weak-grip failures and no errors.
-Only 20 successful, non-control episodes from the four training layouts
-entered the fit. The remaining four layouts were reserved for evaluation.
-
-| Fresh evaluation on four held-out layouts | RGB policy | Mean trajectory per instruction |
-| --- | ---: | ---: |
-| Package transfers | 16 / 16 | 0 / 16 |
-| Keep still | 4 / 4 | 4 / 4 |
-| Total | 20 / 20 | 4 / 20 |
-
-The comparison tests whether the policy uses visual information about
-the layout. Averaging actions can produce a trajectory that misses both
-packages when their order swaps. Both controllers can learn to keep still.
-
-- **Input.** The first 96 × 96 RGB frame and one of five exact instructions.
-  A fixed color detector locates the requested package and destination.
-- **Fit.** Multi-output ridge regression maps normalized image coordinates
-  to a sequence of Cartesian targets and grip forces. Keep-still uses its
-  own learned mean sequence.
-- **Execution.** A joint feedback controller tracks 92 actions at 25 Hz.
-  The model receives no object poses, mass, contact forces or instance IDs.
-- **Scoring.** The simulator checks lift, support, release, settled placement
-  and unintended motion or contact with the other package.
-
-The camera, colors and vocabulary are fixed. The visual policy cannot
-replan after a slip. These results cover four layouts in this simulation.
-They leave open how the policy would handle different lighting, natural
-language, new objects or a physical arm.
-
-### Inspect the checkpoint
-
-Use the same terminal in the `robophysics` checkout. Make the sibling
-RoboPolicy source visible to Python for the following snippet.
-
-```sh
-export PYTHONPATH="$PWD/../robopolicy/src"
-```
-
-```python
-import numpy as np
-from robopolicy.panda_transfer import Policy
-
-policy = Policy("runs/choice/policy.json")
-with np.load("runs/choice/episodes/layout-9254-red-blue.npz", allow_pickle=False) as episode:
-    image = episode["rgb"][0]
-
-instruction = "Place the red package on the blue target."
-actions = policy.predict(image, instruction)
-baseline = policy.predict(image, instruction, baseline=True)
-print(actions.shape)                   # (92, 4)
-print(actions[40].round(3).tolist())    # [0.324, -0.106, 0.465, 12.0]
-print(baseline[40].round(3).tolist())   # [0.331, -0.006, 0.465, 12.0]
-```
-
-Each row contains x, y and z in metres followed by closing force per
-finger in newtons. To change the target while keeping the image fixed,
-try `Place the green package on the orange target.` or `Keep still.`
-The predictor rejects text outside the trained instruction set.
-
-### Audit and refit
-
-| Under `runs/choice/` | What to inspect |
-| --- | --- |
-| `episodes/manifest.json` | Physical split, goals, control flags, starting state hashes and per-trial verdicts |
-| `episodes/*.npz` | Aligned actions, efforts, state, contact traces, RGB, depth and instance labels |
-| `policy.json` | Training episode IDs, dataset manifest digest, regression weights and control means |
-| `evaluation/report.json` | Per-policy results, trial metrics and checkpoint identity |
-| `evaluation/review.html` | Synchronized playback without a server |
-| `summary.json` | Collection counts, fit size and fresh evaluation totals |
-
-Run these steps independently from the same checkout. The audit
-regenerates the original observations. The refit reads the verified
-training split. Verification reruns both policies and repeats their
-controls with a finer physics timestep.
-
-```sh
-python scripts/panda_pipeline.py audit runs/choice/episodes --replay --replay-workers 4
-python scripts/panda_pipeline.py train runs/choice/episodes runs/refit.json
-python scripts/panda_pipeline.py verify runs/choice --factor 2 --workers 4
-```
-
-The refit produced the same checkpoint SHA-256 in this environment.
-Halving the physics step from 2 ms to 1 ms preserved all 40 evaluation
-verdicts. Peak package position changed by up to 0.34 mm and the largest
-change in a 40 ms mean pad load was 0.73 N. Agreement on task outcomes
-can coexist with different contact forces.
-
-For a different experiment, use a fresh output directory. The
-[Panda transfer guide](docs/panda-transfer.md) covers camera resolution,
-alternative pads, replay and independent evaluation. Start a fresh
-terminal before switching to the native profiles below.
+For an existing dataset with a `robopolicy-dataset-v1` index, use the
+[GoalBC guide](docs/generated-experience.md). Check the action space and
+sensor shapes before choosing a model.
 
 ## Check a policy update
 
@@ -197,9 +64,8 @@ Run `robopolicy policies` for the recipe catalog and its declared support levels
 
 The Panda Lift recipe learns a recurrent controller from public
 robomimic demonstrations. Its inputs include privileged object state
-and robot measurements. This is a separate experiment from the visual
-transfer example above. If you already cloned RoboPolicy, open that
-checkout and start with the setup command.
+and robot measurements. If you already cloned RoboPolicy, start with
+the setup command in that checkout.
 
 Use Python **3.12 or 3.13** for the native profiles. Install each framework in its
 own environment. Commands below run from this checkout:
@@ -453,9 +319,3 @@ and leave the source dataset unchanged. All validation runs locally.
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and
 [Apache-2.0](LICENSE). External code, datasets and model weights retain their own
 terms. Declare a weights license you can grant when preparing a release.
-
-For current RoboScenario recordings, start with the
-[sensor dataset adapter](docs/robot-sensors.md). It verifies the original
-trials and pairs observations with action chunks. For older datasets
-with a `robopolicy-dataset-v1` index, see the [GoalBC guide](docs/generated-experience.md)
-and its held-out PickCube results.

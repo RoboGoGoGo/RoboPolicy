@@ -296,6 +296,53 @@ The two-update setup check above uses different weights and may fail both.
 | Evaluation evidence is rejected | Confirm the checkpoint digest, environment identity and completion status of all requested cases. |
 | A release has no runnable simulator | Check the native binding. Unpaired releases can still support offline prediction. |
 
+## Test an observation-only execution method
+
+`robopolicy.execution` provides an episode-local `ChunkSession` around an
+existing chunk predictor. It accepts time-aligned RGB, robot state and task
+text through `ObservationWindow`. An optional ordered list of `Milestone`
+detectors can change the instruction after enough consecutive evidence over
+enough steps. With no milestones the same session is the frozen control.
+A milestone can also select a specialized predictor that uses the same
+observation and action contract. A milestone without one uses the base
+predictor.
+
+Keep the native simulator and scoring outside the session. Start fresh
+detectors at reset, preserve the controller's native action semantics, and
+log the effective instruction and any transitions. Use
+`ObservationWindow.fingerprint()` to verify identical initial policy inputs
+in a paired experiment. Matching inputs do not in themselves certify
+identical hidden simulator state or policy improvement.
+
+## Compact flow-policy research
+
+`robopolicy.scratch_flow.ScratchFlow` is an independent action model. It
+uses two observations from each of three RGB cameras, body-relative robot
+state and task text. A shared visual trunk feeds an observation Transformer
+and a separate flow-matching decoder for continuous actions and discrete
+controller/gripper decisions. The ResNet-18 visual trunk can load explicit
+ImageNet initialization without changing any action-model weights.
+
+Ordered instruction tokens and a basic hashed-text control are supported.
+A deterministic chunk-regression head provides a comparison that shares the
+model shape. A denser wrist-camera grid can preserve finer visual features
+without increasing the resolution of external-view tokens. The optional
+contact head predicts a future gripper change and hand location, then feeds
+that prediction to the action decoder. Its supervision can be derived directly
+from demonstration actions and proprioception. These options are experimental.
+Visual initialization is optional and the model does not import another robot
+policy. Held-layout action error is useful for training diagnostics but does
+not establish native task competence.
+
+## Reproduce archived kitchen experiments
+
+The `scripts/kitchen_*.py` experiments read original workbench episodes
+and their frozen plans. Use a RoboGoGoGo checkout with the workbench and
+SDK on the Python path. The scripts check the recorded body and camera
+contract, episode hashes and held-out layouts locally. They do not require
+a RoboScenario checkout. For current RoboScenario recordings, use the
+[scene sensor guide](docs/robot-sensors.md).
+
 ## Quality and development
 
 The [quality audit](docs/quality-audit.md) records fixes, native checks and

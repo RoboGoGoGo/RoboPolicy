@@ -13,6 +13,7 @@ license-files = ["LICENSE", "NOTICE"]
 dependencies = ["numpy>=1.26,<3", "pillow>=10,<14", "torch>=2.7,<2.16", "safetensors>=0.5,<1", "robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@fdb4df18319c23e00d39438b8c8164bdf9292d25#subdirectory=packages/robogogogo-sdk"]
 
 [project.optional-dependencies]
+panda = ["robophysics[panda] @ git+https://github.com/RoboGoGoGo/RoboPhysics.git@ea90cb57489cad4b745dbb73896cc10ab7983343"]
 model-based = ["robopolicy[online]", "tensordict==0.8.3"]
 online = ["torch==2.13.0", "stable-baselines3==2.9.2", "gymnasium==1.4.0", "numpy==1.26.4", "robogogogo-sdk @ git+https://github.com/RoboGoGoGo/RoboGoGoGo.git@fdb4df18319c23e00d39438b8c8164bdf9292d25#subdirectory=packages/robogogogo-sdk"]
 hub = ["huggingface-hub>=0.23.4,<3"]

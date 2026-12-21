@@ -1,4 +1,4 @@
-"""Fit an open-loop instruction and RGB policy on RoboScenario's Panda recordings."""
+"""Fit an open-loop instruction and RGB policy on archived Panda recordings."""
 
 import argparse
 import json
@@ -143,10 +143,23 @@ def learn(dataset, views):
     return {"format": FORMAT, "training": provenance, "views": list(views), "models": models}
 
 
-def fit(datasets, checkpoint, *, views=("front", "wrist")):
-    from roboscenario.vla import TrainingSet
+def _path_runtime():
+    """Load the historical recording contract only for file-based operations."""
+    try:
+        from roboscenario_legacy import panda_rollout, vla
+    except ModuleNotFoundError as exc:
+        if exc.name != "roboscenario_legacy":
+            raise
+        raise ValueError(
+            "Archived recordings require the optional path runtime. "
+            "See docs/path-bc.md for the pinned archive and PYTHONPATH setup."
+        ) from exc
+    return vla, panda_rollout
 
-    data = TrainingSet(datasets, views=views or None)
+
+def fit(datasets, checkpoint, *, views=("front", "wrist")):
+    vla, _ = _path_runtime()
+    data = vla.TrainingSet(datasets, views=views or None)
     model = learn(data, views)
     payload = json.dumps(model, separators=(",", ":"), allow_nan=False).encode()
     dest = Path(checkpoint)
@@ -212,7 +225,7 @@ def evaluate(
     checkpoint, dataset, run, *, source=None, asset=None, workers=1, split="test", verify=False
 ):
     """Restrict evaluation to declared splits of the checkpoint's original datasets."""
-    from roboscenario import panda_rollout as rollout
+    _, rollout = _path_runtime()
 
     factory = Factory(checkpoint)
     model = factory().model

@@ -1,4 +1,4 @@
-"""Fit and execute a goal-conditioned RGB trajectory policy for RoboScenario Panda."""
+"""Fit and execute a goal-conditioned RGB trajectory policy for RoboPhysics Panda."""
 
 import argparse
 import json
@@ -35,7 +35,7 @@ def features(image, goal):
 
 
 def train(source, checkpoint):
-    from roboscenario.panda_physics import audit, digest
+    from robophysics.panda_trials import audit, digest
 
     audit(source)
     manifest = source / "manifest.json"
@@ -110,7 +110,7 @@ class Policy:
 
 
 def _trial(env, cam, job):
-    from roboscenario.panda_physics import digest, execute, measure, reset, start_hash
+    from robophysics.panda_trials import digest, execute, measure, reset, start_hash
 
     policy, scene, text, expected, path, trial = job
     try:
@@ -136,7 +136,7 @@ def _trial(env, cam, job):
 
 
 def evaluate(source, checkpoint, output, *, workers=1):
-    from roboscenario.panda_physics import atomic_json, audit, digest, rendered_trials
+    from robophysics.panda_trials import atomic_json, audit, digest, rendered_trials
 
     if workers < 1:
         raise ValueError("Expected a positive worker count")
@@ -211,7 +211,7 @@ def run(
     workers=1,
 ):
     """One run always includes a dynamics replay and an independent policy rollout."""
-    from roboscenario.panda_physics import atomic_json, audit, collect, digest, plan
+    from robophysics.panda_trials import atomic_json, audit, collect, digest, plan
 
     if train_layouts < 3:
         raise ValueError("Use at least three training layouts")

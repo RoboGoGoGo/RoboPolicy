@@ -1,9 +1,12 @@
 # Train and evaluate a Panda transfer policy
 
-The `robopolicy panda` command collects RoboPhysics trajectories through
-RoboScenario, verifies them by replay, trains a policy and executes fresh
-paired evaluations. It requires the Panda extra from
-[RoboScenario](https://github.com/RoboGoGoGo/RoboScenario). Use Python 3.12.
+The `robopolicy panda` command collects trajectories with
+`robophysics.panda_trials`, verifies them by replay, trains a policy and
+executes fresh paired evaluations. With Python 3.12, run
+`python -m pip install ".[panda]"` from the RoboPolicy checkout to install
+the tested [RoboPhysics](https://github.com/RoboGoGoGo/RoboPhysics) revision.
+For development with a sibling checkout, install `../robophysics[panda]`
+in your policy environment instead.
 The RoboPhysics CPU camera produces RGB, axial depth and instance labels
 without a graphics driver or external simulator. Training and inference
 use RGB only. For a minimal checkout environment use the
@@ -63,7 +66,7 @@ the audited collection and preserve the trial schedule in the report.
 
 Add `--compliant-pads` to `run` to collect with compliant finger contacts.
 The per-point spring and damper are 40,000 N/m and 20 N s/m. Evaluation
-and replay use the parameters saved by RoboScenario. The option must be
+and replay use the parameters saved by RoboPhysics. The option must be
 the same when resuming. A change of contact model needs a fresh collection
 and a new checkpoint. Rigid pads remain the default.
 Alternatively, `--finite-pads` uses compliant pads with a 2 mm radius

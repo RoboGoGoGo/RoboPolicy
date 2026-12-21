@@ -80,3 +80,16 @@ def test_mean_of_repeated_paths_and_empty_camera_control():
         learn(Episodes(), ["front"])
     with pytest.raises(ValueError, match="cameras"):
         learn(data, ["wrist"])
+
+
+def test_file_operations_explain_missing_archive(monkeypatch, tmp_path):
+    import sys
+
+    from robopolicy.path_bc import evaluate, fit
+
+    monkeypatch.setitem(sys.modules, "roboscenario_legacy", None)
+    with pytest.raises(ValueError, match="docs/path-bc.md"):
+        fit([tmp_path], tmp_path / "policy.json")
+    with pytest.raises(ValueError, match="docs/path-bc.md"):
+        evaluate(tmp_path / "policy.json", tmp_path, tmp_path / "rollout")
+    assert not list(tmp_path.iterdir())

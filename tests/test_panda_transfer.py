@@ -120,3 +120,22 @@ def test_policy_rejects_unsupported_text_and_uses_still_without_detection(tmp_pa
     assert policy.predict(None, "Keep still.").shape == (1, 4)
     with pytest.raises(ValueError, match="vocabulary"):
         policy.predict(None, "Move the box")
+
+
+def test_transfer_checks_recordings_without_scenario(tmp_path, monkeypatch):
+    import sys
+
+    pytest.importorskip("robophysics")
+    from robopolicy.panda_transfer import evaluate, train
+    from robopolicy.panda_verify import verify
+
+    monkeypatch.setitem(sys.modules, "roboscenario", None)
+    (tmp_path / "manifest.json").write_text('{"config":{"schema":"unknown"},"episodes":{}}')
+    checkpoint = tmp_path / "policy.json"
+    with pytest.raises(ValueError, match="Unsupported episode contract"):
+        train(tmp_path, checkpoint)
+    with pytest.raises(ValueError, match="Unsupported episode contract"):
+        evaluate(tmp_path, checkpoint, tmp_path / "evaluation")
+    with pytest.raises(ValueError, match="refinement"):
+        verify(tmp_path, factor=3)
+    assert not checkpoint.exists()

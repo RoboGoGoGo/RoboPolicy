@@ -26,18 +26,16 @@ weights, graphics driver or browser server.
 
 | Project | Role in this experiment |
 | --- | --- |
-| [RoboScenario](https://github.com/RoboGoGoGo/RoboScenario) | Generate paired starts, record the teacher, score and audit each attempt |
-| [RoboPhysics](https://github.com/RoboGoGoGo/RoboPhysics) | Compute contact and motion, render the camera and launch the experiment |
+| [RoboPhysics](https://github.com/RoboGoGoGo/RoboPhysics) | Simulate and render paired starts, record the teacher, score and replay each attempt |
 | RoboPolicy | Fit trajectories from RGB and instructions, compare controllers and generate an offline review |
 
-Use Git and Python 3.12. Keep the three checkout names as shown so the
+Use Git and Python 3.12. Keep the two checkout names as shown so the
 launcher can find them. The lightweight example imports the policy
 directly from source. The full learning profiles below have separate
 dependencies.
 
 ```sh
 git clone https://github.com/RoboGoGoGo/RoboPolicy.git robopolicy
-git clone https://github.com/RoboGoGoGo/RoboScenario.git roboscenario
 git clone https://github.com/RoboGoGoGo/RoboPhysics.git robophysics
 cd robophysics
 python3.12 -m venv .venv

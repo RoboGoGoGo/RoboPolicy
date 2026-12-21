@@ -44,7 +44,7 @@ def _differences(replay, refined):
 
 def _reproduce(env, camera, job):
     from robophysics.panda import Panda
-    from roboscenario.panda_physics import digest, execute, measure, reset, start_hash
+    from robophysics.panda_trials import digest, execute, measure, reset, start_hash
 
     policy, scene, text, path, row, factor = job
     if digest(path) != row["sha256"]:
@@ -100,7 +100,7 @@ def _reproduce(env, camera, job):
 
 
 def verify(path, *, workers=1, factor=2):
-    from roboscenario.panda_physics import atomic_json, audit, digest, rendered_trials
+    from robophysics.panda_trials import atomic_json, audit, digest, rendered_trials
 
     from .panda_transfer import Policy
 

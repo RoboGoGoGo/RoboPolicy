@@ -1,4 +1,4 @@
-# Learn a Panda path from a synthetic recording
+# Reproduce a policy on archived Panda paths
 
 Use this CPU baseline to check whether a camera and instruction carry
 enough information to plan a transfer or a drawer push. It predicts one
@@ -6,25 +6,37 @@ open-loop sequence from the first RGB observation, the requested words
 and the initial tool position. It has no visual feedback after movement
 starts. It supports the instruction patterns present in the training set.
 
-## Try a recording
+## Use an existing recording
 
-These commands start in the parent checkout. The RoboScenario launcher
-supplies the Panda runtime and NumPy. No GPU or pretrained model is needed.
+The current RoboScenario scene format is described in
+[Robot sensors](robot-sensors.md). This baseline reads an older path
+format. Its reader and simulator are pinned together so replay uses
+the same observation and scoring rules as the original experiment.
+
+Start in RoboPolicy with a sibling RoboScenario checkout,
+Python 3.12 and Git. The RoboScenario checkout needs the commit below in
+its local history. The archive contains Python source under a separate
+`roboscenario_legacy` package. It leaves the current `roboscenario` import
+and working tree unchanged. Only this baseline needs the archive.
 
 ```sh
-cd modules/roboscenario
-export PYTHONPATH="$PWD/../robopolicy/src"
+python -m pip install ".[panda]"
+archive_dir=$(mktemp -d)
+revision=319bbc30ab2cda8ccfc8595244180924720657c9
+git -C ../roboscenario archive --format=zip --prefix=roboscenario_legacy/ \
+  --add-file=LICENSE --add-file=NOTICE "$revision:src/roboscenario" '*.py' \
+  > "$archive_dir/paths.zip"
+export PYTHONPATH="$archive_dir/paths.zip:$PWD/src"
 export OPENBLAS_NUM_THREADS=1
-data=runs/workspace/vla/path-study
+data=/path/to/archived/recording
 model=runs/models/path-study.json
 run=runs/workspace/policies/path-study
-./roboscenario python examples/generate_paths.py "$data" --train 16 --test 4 --workers 2
-./roboscenario python -m robopolicy.path_bc fit "$model" "$data" --views front wrist
-./roboscenario python -m robopolicy.path_bc evaluate "$model" "$data" "$run" --workers 2
-./roboscenario python -m robopolicy.path_bc verify "$model" "$data" "$run" --workers 2
+python -m robopolicy.path_bc fit "$model" "$data" --views front wrist
+python -m robopolicy.path_bc evaluate "$model" "$data" "$run" --workers 2
+python -m robopolicy.path_bc verify "$model" "$data" "$run" --workers 2
 ```
 
-Choose fresh names for new data, checkpoints and runs. Fit another
+Choose fresh names for checkpoints and runs. Fit another
 checkpoint with `--views front`, `--views wrist` or `--blind` to compare
 camera choices on identical starts. The blind policy sees the instruction
 and initial tool position. Use multiple dataset directories after the
@@ -35,7 +47,7 @@ the original RoboScenario collection.
 
 ## What is learned
 
-RoboScenario's `TrainingSet` restricts the fit to successful, eligible
+The archived `TrainingSet` restricts the fit to successful, eligible
 commands. The checkpoint includes the source manifest hashes, the exact
 training membership and the selected cameras. Predictions use no task ID,
 instance labels, depth, object poses, path seeds or outcome information.
@@ -59,7 +71,7 @@ changes of words have approximately additive effects on the motion.
 ## Evaluate on physical outcomes
 
 Each held-out layout and command runs once for 92 control intervals.
-RoboScenario records success, physical failure and execution errors.
+The archived simulator records success, physical failure and execution errors.
 Compare ordinary movements, reserved combinations and hold requests
 separately. Verification loads the same checkpoint, predicts again and
 checks every recorded control, state, sensor channel and score. Use

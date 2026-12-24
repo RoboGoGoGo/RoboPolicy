@@ -15,7 +15,7 @@
 
 ## Website documentation export
 
-`site.json` selects the public guides and their navigation for the lab website.
+`site.json` selects the public guides and their navigation for robogogogo.com.
 The authoritative Markdown stays in this repository; the website imports a
 pinned, checksummed snapshot and displays the package version and source revision.
 Historical validation reports are separate from the main documentation export.
